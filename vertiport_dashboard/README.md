@@ -100,3 +100,14 @@ export VERTIPORT_BRIDGE_TRANSFORM='{"source_frame":"VERTIPORT_LOCAL_XYZ_UP","tar
 GAZEBO 위험판단 source 기본값은 Scenario Ground Truth, 패드 위치는 실제 AI이다.
 REAL FOD 판단은 항상 AI이며 실측 camera calibration 없이는 착륙을 허용하지 않는다.
 상세 backend 계약과 camera frame convention은 `gazebo/docs/INTERFACE.md` 참고.
+
+### Jetson backend + 노트북 관제
+
+Streamlit은 노트북에서만 실행한다. Jetson 설치·카메라·Pixhawk·readiness와 노트북 실행 명령은
+[Jetson 배포 문서](../deploy/jetson/README.md)를 따른다.
+REAL은 `VERTIPORT_REAL_BRIDGE_URL`(또는 `VERTIPORT_BRIDGE_URL`)에 연결하고
+`VERTIPORT_REAL_BRIDGE_TRANSFORM`으로 실측 local frame 변환을 지정한다.
+Digital Twin은 기존 JS component에서 직접 `/api/scene`을 기본 10 Hz로 읽는다.
+`VERTIPORT_TWIN_HZ`로 1~20 Hz를 지정한다. 2D/3D가 같은 최신 객체/기체 상태를 사용하며
+1초 stale 또는 REAL source 불일치 시 위치/객체를 숨긴다. 부가 Streamlit 패널은 1초 갱신이다.
+이 직접 폴링은 UI 표시만 담당하며 비행 Safety는 Jetson backend에서 독립 실행된다.

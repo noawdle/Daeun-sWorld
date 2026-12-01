@@ -19,7 +19,7 @@ _FLAGS = ("armed", "emergency", "landing_requested")
 def unavailable_telemetry(source, connection="연결 대기", *, error=None, bridge_online=False):
     return dict.fromkeys((*_NUMBERS, *_STRINGS, *_FLAGS, "camera_stream_url", "timestamp", "frame")) | {
         "source": source, "connection": connection, "error": error, "bridge_online": bridge_online,
-        "fresh": False, "simulation_ready": False,
+        "fresh": False, "simulation_ready": False, "real_ready": False,
     }
 
 
@@ -52,7 +52,8 @@ class GazeboTelemetryProvider:
         try:
             health = self.client.health()
             state = self._parse(self.client.telemetry())
-            state.update(bridge_online=True, simulation_ready=health.get("simulation_ready") is True)
+            state.update(bridge_online=True, simulation_ready=health.get("simulation_ready") is True,
+                         real_ready=health.get("real_ready") is True)
         except BridgeError as error:
             connection = "Bridge 연결 · 텔레메트리 대기" if health else "연결 대기"
             state = unavailable_telemetry(self.source, connection, error=error.code, bridge_online=bool(health))

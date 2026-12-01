@@ -1,0 +1,55 @@
+{
+  "samples": 5316,
+  "backward_jumps": 2244,
+  "examples": [
+    [
+      63.892,
+      0.008
+    ],
+    [
+      63.896,
+      0.012
+    ],
+    [
+      63.9,
+      0.016
+    ],
+    [
+      63.908,
+      0.024
+    ],
+    [
+      63.912,
+      0.028
+    ],
+    [
+      63.916,
+      0.032
+    ],
+    [
+      63.92,
+      0.036
+    ],
+    [
+      63.924,
+      0.04
+    ]
+  ],
+  "log_dir": "/home/leedaeun/Daeun-sWorld/gazebo/logs/78058d9835344574b3b2c7912e045fa9",
+  "imu_timestamp_errors": 58,
+  "px4_examples": [
+    "ERROR [vehicle_imu] 0 - gyro 1310988 timestamp error timestamp_sample: 280000, previous timestamp_sample: 64160000",
+    "ERROR [vehicle_imu] 0 - accel 1310988 timestamp error timestamp_sample: 280000, previous timestamp_sample: 64160000",
+    "ERROR [vehicle_imu] 0 - gyro 1310988 timestamp error timestamp_sample: 548000, previous timestamp_sample: 64428000",
+    "ERROR [vehicle_imu] 0 - accel 1310988 timestamp error timestamp_sample: 548000, previous timestamp_sample: 64428000",
+    "ERROR [vehicle_imu] 0 - gyro 1310988 timestamp error timestamp_sample: 912000, previous timestamp_sample: 64792000",
+    "ERROR [vehicle_imu] 0 - accel 1310988 timestamp error timestamp_sample: 912000, previous timestamp_sample: 64792000"
+  ],
+  "historical_incident_caveat": "Original incident full logs unavailable; same-world collision mechanism reproduced directly in disarmed SITL.",
+  "cuda_available": false,
+  "inference_devices": {
+    "landing_pad": "cpu",
+    "FOD": "cpu"
+  },
+  "root_cause": "tmux-only cleanup leaves Gazebo alive; next run starts same world in the same default Gazebo transport partition; PX4 clockCallback copies competing simulation times into CLOCK_MONOTONIC. Old startup returned success without DDS receipt or health checks."
+}

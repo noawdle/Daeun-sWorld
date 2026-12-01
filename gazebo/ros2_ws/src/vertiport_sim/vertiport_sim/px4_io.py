@@ -85,6 +85,8 @@ class Px4Listener:
         self.topics = dict(topics)
         self.tf = transform
         self.timeout_s = timeout_s
+        self.require_complete = bool(node.declare_parameter('require_complete_telemetry', False).value)
+        self.t_att = self.t_status = self.t_land = 0.0
         self.on_local_position = on_local_position
         self.lpos: Optional[VehicleLocalPosition] = None
         self.att: Optional[VehicleAttitude] = None
@@ -160,12 +162,15 @@ class Px4Listener:
 
     def _cb_attitude(self, msg):
         self.att = msg
+        self.t_att = time.monotonic()
 
     def _cb_status(self, msg):
         self.status = msg
+        self.t_status = time.monotonic()
 
     def _cb_land_detected(self, msg):
         self.land = msg
+        self.t_land = time.monotonic()
 
     def _cb_battery(self, msg):
         self.battery = msg
@@ -179,7 +184,11 @@ class Px4Listener:
     # ------------------------------------------------------------ accessors
     @property
     def connected(self) -> bool:
-        return self.lpos is not None and time.monotonic() - self.t_lpos < self.timeout_s
+        now = time.monotonic()
+        return (self.lpos is not None and now - self.t_lpos < self.timeout_s
+                and (not self.require_complete or (self.att is not None and now-self.t_att < 1.0
+                     and self.status is not None and now-self.t_status < 2.5
+                     and self.land is not None and now-self.t_land < 2.5)))
 
     def pos_world(self):
         if self.lpos is None:

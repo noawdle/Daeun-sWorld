@@ -359,7 +359,7 @@ AI 탐지 범위는 **landing_pad, fod** 만이다.
 
 ## 10. 시뮬레이션 ↔ 실기체
 기체 상태·제어(`/fmu/*`), 카메라(`/camera/down/*`), HTTP API 는 모두 같다. 그래서 **대시보드 코드를 고칠 필요가 없다.**
-실기체 실행은 `sim.launch.py sim:=false` 이다. 이때 텔레메트리의 `ext.source` 는 "real", TF stamp 는 ROS 시계, `scenario_objects` 는 빈 배열이 된다.
+실기체 실행은 `deploy/jetson/run_onboard.sh`이며 내부적으로 명시적 실측 config와 `sim:=false`를 사용한다. 이때 텔레메트리의 `ext.source` 는 "real", TF stamp 는 ROS 시계, `scenario_objects` 는 빈 배열이 된다.
 
 ## 11. 변경 이력
 | 버전 | 날짜 | 내용 |
@@ -482,13 +482,13 @@ No fabricated coordinate is emitted. FOD and Pad use the same conversion and sch
 Bridge camera metadata. Gazebo defaults are unchanged. `config/real_camera.example.yaml`
 demonstrates +pi/4 forward/down **only in this declared frame convention**, not a measured
 mounting recommendation. REAL requires measured intrinsics/distortion, extrinsics, world origin,
-ground plane, and `real_camera_calibrated: true`. Merge measured values into a copy of the
-full configuration and pass `config:=... sim:=false perception_yolo:=true`.
+ground plane, gear height, and `real_camera_calibrated: true`. Use the measured
+`deploy/jetson/real_camera.yaml` and `run_onboard.sh` to generate the complete REAL parameters.
 
 For Gazebo, acquisition time is mapped using a fresh `/clock` receipt pair, then matched to
 telemetry wall sample time within 0.2 s. This supports PX4 DDS switching its timestamps from
 boot time to Unix time. REAL ROS images must use a synchronized wall clock. Stale clock,
-delayed image or unmatched pose blocks output. Jetson/flight-controller hosts need clock sync.
+delayed images expire; unmatched pose blocks world coordinates and landing while retaining preview detections. Jetson/flight-controller hosts need clock sync.
 
 Use an existing ROS Image/CameraInfo driver or the optional `jetson_camera` adapter:
 `VERTIPORT_JETSON_CAMERA_SOURCE` accepts a stream URL, `/dev/videoN`, or numeric device index;
@@ -538,3 +538,27 @@ broader camera poses. REAL requires measured camera and world calibration, times
 camera integration, Pixhawk connection and staged hardware flight tests. The 45-degree
 geometry and projected FOD shared object schema were unit-tested; no physical aircraft or
 Jetson camera was connected during this validation.
+
+### Onboard 배포 및 실시간 관제 (2026-12-01)
+
+Jetson은 공유 ROS backend만 실행하고 노트북에서 Streamlit을 실행한다.
+배포·모델·USB/CSI/URL·45° 보정·Pixhawk/DDS·네트워크 설정은
+[deploy/jetson/README.md](../../deploy/jetson/README.md)에 정리했다.
+
+- `run_sim.sh`: repo 기준 world 존재 검사 → Gazebo 직접 시작 → clock + scene service 응답 확인
+  → standalone PX4 → ROS/YOLO. `sim/gz/worlds`를 사용하지 않는다. 준비 대기는 제한되어 있다.
+- REAL launch는 명시적 config를 요구하며 Gazebo의 spawn origin을 덮어쓰지 않는다.
+- `/api/health`에 `real_ready`, `real_readiness` 추가. `simulation_ready`는 sim에서만 true.
+- `/api/autoland`에 `readiness` 추가. FOD 유무는 hardware/config readiness에서 제외한다.
+- REAL HTTP command 기본 비활성화. 설정을 열어도 calibration/AI/camera/telemetry의 착륙 gate 유지.
+- `/api/scene`에 `autoland`, `camera.fresh` 추가. 기존 telemetry timestamp와 공통 objects schema 유지.
+- REAL geometry unavailable일 때도 bbox/overlay는 제공하되 `position_valid=false`와 geometry_ready=false.
+- 노트북 map component는 기본 10 Hz 직접 API polling으로 두 렌더러의 같은 상태를 갱신한다.
+  1초 stale, 통신 실패, REAL source 불일치 시 위치와 객체를 숨긴다. AI 주기는 추론 시간을 포함한다.
+- 실제 Jetson/CUDA/CSI/Pixhawk 및 측정 calibration/flight는 장비 검증이 남아 있다.
+
+최종 재검증: backend 103 tests, Dashboard 11 tests, HTTP/fake ROS E2E/REAL readiness 통합 검사 통과.
+실제 단일 명령 재기동 후 person/vehicle/FOD/mixed HOLD와 CLEAR TOUCHDOWN/disarm 재확인.
+하강 중 FOD 전환 HOLD도 확인했다. 로컬 API 10.0 Hz, AI 약 5.1 Hz 측정;
+브라우저 렌더링 FPS나 실제 Jetson 처리량의 측정값은 아니다.
+상세 runtime trace: [startup_onboard_validation_2026-12-01.json](startup_onboard_validation_2026-12-01.json).

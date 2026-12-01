@@ -526,8 +526,8 @@ def render_mission(mission, drone, now):
 
 def submit_bridge_command(command, drone, action):
     try:
-        if not (provider.latest()["fresh"] and drone["simulation_ready"] and bridge_client.enable_commands):
-            raise BridgeError("BRIDGE_NOT_READY", "시뮬레이션 준비, 최신 텔레메트리 및 명령 설정을 확인해 주세요.")
+        if not (provider.latest()["fresh"] and (drone.get("bridge_online") if mode == "REAL" else drone["simulation_ready"]) and bridge_client.enable_commands):
+            raise BridgeError("BRIDGE_NOT_READY", "Backend 연결, 최신 텔레메트리 및 명령 설정을 확인해 주세요.")
         result = action()
         status = "승인" if result["accepted"] else "거절"
         message = f'{command} · {status} · ID {result.get("command_id") or "—"}'
@@ -555,6 +555,12 @@ def render_autoland(status, drone):
         st.caption('최종 접지 · 최근 실측 패드 위치 추적 (최대 2초)')
     st.write(f"FOD: {'YES' if fod else 'NO' if p.get('models_ready') else 'UNKNOWN'} · "
              f"{max((f.get('conf', 0) for f in fod), default=0):.0%}")
+    st.write('FOD 위치:', [f.get('position_m') for f in fod if f.get('position_valid')])
+    st.write('Telemetry:', 'FRESH' if drone.get('fresh') else 'DISCONNECTED / STALE')
+    readiness = status.get('readiness') or {}
+    st.write('Camera:', 'FRESH' if readiness.get('camera_fresh') else 'STALE' if readiness else 'Backend stream')
+    if readiness and not readiness.get('real_ready'):
+        st.caption('REAL 준비 대기: ' + ', '.join(readiness.get('reasons', [])))
     safety = status.get('safety') or {}
     st.write('안전판단:', safety.get('decision', 'HOLD'))
     st.caption('위험 판단 source: ' + str(status.get('hazard_source', 'UNKNOWN')))
@@ -571,7 +577,7 @@ def render_bridge_controls(drone, outcome, autoland):
     st.caption(drone["connection"])
     if bridge_client is None:
         return
-    ready = drone["fresh"] and drone["simulation_ready"] and bridge_client.enable_commands
+    ready = drone["fresh"] and (drone.get("bridge_online") if mode == "REAL" else drone["simulation_ready"]) and bridge_client.enable_commands
     if st.button("Hover", disabled=not ready):
         submit_bridge_command("Hover", drone, bridge_client.hover)
     if st.button("자율착륙 시작", key="bridge_land", disabled=not (
@@ -621,6 +627,11 @@ def render_target(mission, drone, now, detection, outcome, scene=None):
         "safety": outcome["status"],
         "objects": scene_view(scene or {}, transform),
     }
+    if mode in ('GAZEBO','REAL') and bridge_client and not bridge_client.mock and transform:
+        twin['live'] = {'url': bridge_client.base_url,
+                        'hz': max(1, min(20, float(os.getenv('VERTIPORT_TWIN_HZ','10')))),
+                        'stale_ms': 1000,
+                        'transform': {'yaw_deg': transform.yaw_deg, 'offset_m': list(transform.offset_m)}}
     point = render_map(position, draft, path, PAD, st.session_state.get("handled_map_click"), twin=twin)
     if isinstance(point, dict) and point.get("id") and point["id"] != st.session_state.get("handled_map_click"):
         st.session_state["handled_map_click"] = point["id"]
@@ -644,7 +655,7 @@ def render_target(mission, drone, now, detection, outcome, scene=None):
     ]
     disabled = (mission.stage not in (0, 8) if mode == "DEMO" else not (
         bridge_client and bridge_client.transform and bridge_client.enable_commands
-        and drone["fresh"] and drone["simulation_ready"]
+        and drone["fresh"] and (drone.get("real_ready") if mode == "REAL" else drone["simulation_ready"])
     ))
     if st.button("목표 좌표 전송", disabled=disabled):
         if mode == "DEMO":
@@ -706,13 +717,13 @@ def render_telemetry(drone, mission, camera):
             st.caption(f"PX4 mode · {drone.get('px4_mode') or 'DISCONNECTED'}")
     with right:
         st.subheader("시스템 상태")
-        st.write(f"YOLO 모델 · {'가중치 준비' if weights.is_file() else '가중치 없음'}")
+        st.write(f"YOLO 모델 · {'가중치 준비' if weights.is_file() else '가중치 없음'}" if mode == "DEMO" else "YOLO 모델 · Backend AI 상태 참조")
         st.write(f"카메라 · {camera}")
         if mode != "DEMO":
             st.write(f'Bridge · {drone["connection"]}')
             if drone["error"]:
                 st.caption(f'Bridge 상태 코드 · {drone["error"]}')
-            st.write(f'시뮬레이션 준비 · {"확인" if drone["simulation_ready"] else "대기"}')
+            st.write(f'REAL 준비 · {"확인" if drone.get("real_ready") else "대기"}' if mode == "REAL" else f'시뮬레이션 준비 · {"확인" if drone["simulation_ready"] else "대기"}')
             if drone["camera_stream_url"]:
                 st.caption("Bridge 영상 주소 · 수신됨")
                 st.code(drone["camera_stream_url"], language=None)
@@ -824,8 +835,8 @@ def render_operations():
             st.subheader("Gazebo 하향 카메라" if mode == "GAZEBO" else "Jetson 카메라")
             url = drone.get("camera_stream_url") or (bridge_client.base_url + "/camera" if bridge_client else None)
             if mode == 'REAL':
-                url = os.getenv('VERTIPORT_JETSON_CAMERA_URL') or (url if drone['fresh'] else None)
-            if bridge_client and perception.get('source') == 'AI' and perception.get('geometry_ready'):
+                url = os.getenv('VERTIPORT_JETSON_CAMERA_URL') or url
+            if bridge_client and perception.get('source') == 'AI' and perception.get('models_ready'):
                 url = bridge_client.base_url + '/stream/perception.mjpg'
             if url:
                 st.markdown(f'<img src="{escape(url, quote=True)}" alt="Gazebo downward camera" '
@@ -918,13 +929,13 @@ elif mode == "GAZEBO":
         bridge_config_error = getattr(error, "code", "INVALID_TRANSFORM")
         st.warning(f"Bridge 설정 확인 · {error}")
 elif mode == 'REAL':
-    real_url = os.getenv('VERTIPORT_REAL_BRIDGE_URL')
+    real_url = os.getenv('VERTIPORT_REAL_BRIDGE_URL') or os.getenv('VERTIPORT_BRIDGE_URL')
     if real_url:
         try:
             raw = os.getenv('VERTIPORT_REAL_BRIDGE_TRANSFORM')
             transform = CoordinateTransform.from_json(raw) if raw else None
             bridge_client = GazeboBridgeClient(real_url, transform=transform,
-                enable_commands=os.getenv('VERTIPORT_REAL_ENABLE_COMMANDS') == '1')
+                enable_commands=os.getenv('VERTIPORT_REAL_ENABLE_COMMANDS', os.getenv('VERTIPORT_BRIDGE_ENABLE_COMMANDS','0')) == '1')
             provider = RealTelemetryProvider(bridge_client)
         except (BridgeError, ValueError) as error:
             bridge_config_error = str(error)

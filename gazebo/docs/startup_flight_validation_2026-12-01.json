@@ -1,0 +1,586 @@
+{
+  "startup": "bash scripts/run_sim.sh",
+  "health": {
+    "api_version": "1",
+    "status": "ok",
+    "simulation_ready": true,
+    "real_ready": false,
+    "real_readiness": null,
+    "timestamp": "2026-12-01T07:52:40.669Z",
+    "components": {
+      "telemetry": {
+        "ok": true,
+        "age_s": 0.032
+      },
+      "px4": {
+        "ok": true,
+        "armed": false,
+        "mode": "OFFBOARD"
+      },
+      "commander": {
+        "ok": true,
+        "state": "IDLE"
+      },
+      "gazebo_world": {
+        "ok": true,
+        "scenario": "S0_clear"
+      },
+      "camera": {
+        "ok": true,
+        "stamp": 75.7,
+        "frame_id": "camera_link",
+        "width": 1280,
+        "height": 960,
+        "encoding": "rgb8",
+        "fps": 26.9,
+        "age_s": 0.046
+      },
+      "perception": {
+        "ok": true,
+        "age_s": 0.128
+      },
+      "decision": {
+        "ok": false,
+        "age_s": null
+      }
+    }
+  },
+  "hazards": [
+    {
+      "scenario": "S1_person",
+      "state": "HOLD",
+      "safety": {
+        "decision": "NO_LAND",
+        "reason": "Person detected inside landing zone",
+        "reasons": [
+          {
+            "decision": "NO_LAND",
+            "type": "person",
+            "id": "person_1",
+            "dist_m": 2.92
+          }
+        ],
+        "label_ko": "착륙 금지",
+        "source": "SIM_GROUND_TRUTH",
+        "t": 1796111533.124278
+      }
+    },
+    {
+      "scenario": "S2_vehicle",
+      "state": "HOLD",
+      "safety": {
+        "decision": "NO_LAND",
+        "reason": "Vehicle detected inside landing zone",
+        "reasons": [
+          {
+            "decision": "NO_LAND",
+            "type": "vehicle",
+            "id": "vehicle_1",
+            "dist_m": 5.83
+          }
+        ],
+        "label_ko": "착륙 금지",
+        "source": "SIM_GROUND_TRUTH",
+        "t": 1796111534.5652316
+      }
+    },
+    {
+      "scenario": "S3_fod",
+      "state": "HOLD",
+      "safety": {
+        "decision": "NO_LAND",
+        "reason": "FOD detected inside landing zone",
+        "reasons": [
+          {
+            "decision": "NO_LAND",
+            "type": "fod",
+            "id": "fod_1",
+            "dist_m": 0.72
+          }
+        ],
+        "label_ko": "착륙 금지",
+        "source": "SIM_GROUND_TRUTH",
+        "t": 1796111535.7975025
+      }
+    },
+    {
+      "scenario": "S5_mixed",
+      "state": "HOLD",
+      "safety": {
+        "decision": "NO_LAND",
+        "reason": "FOD detected inside landing zone; Person detected inside landing zone; Vehicle detected inside landing zone",
+        "reasons": [
+          {
+            "decision": "NO_LAND",
+            "type": "fod",
+            "id": "fod_1",
+            "dist_m": 0.72
+          },
+          {
+            "decision": "NO_LAND",
+            "type": "person",
+            "id": "person_1",
+            "dist_m": 2.92
+          },
+          {
+            "decision": "NO_LAND",
+            "type": "vehicle",
+            "id": "vehicle_1",
+            "dist_m": 5.83
+          }
+        ],
+        "label_ko": "착륙 금지",
+        "source": "SIM_GROUND_TRUTH",
+        "t": 1796111537.0335512
+      }
+    }
+  ],
+  "clear_trace": [
+    {
+      "state": "REQUESTED",
+      "altitude": 3.985,
+      "timestamp": "2026-12-01T07:52:18.234Z"
+    },
+    {
+      "state": "PAD_DETECTED",
+      "altitude": 3.986,
+      "timestamp": "2026-12-01T07:52:18.422Z"
+    },
+    {
+      "state": "APPROACH_PAD",
+      "altitude": 3.986,
+      "timestamp": "2026-12-01T07:52:18.611Z"
+    },
+    {
+      "state": "APPROACH_PAD",
+      "altitude": 3.986,
+      "timestamp": "2026-12-01T07:52:18.836Z"
+    },
+    {
+      "state": "APPROACH_PAD",
+      "altitude": 3.985,
+      "timestamp": "2026-12-01T07:52:19.065Z"
+    },
+    {
+      "state": "APPROACH_PAD",
+      "altitude": 3.986,
+      "timestamp": "2026-12-01T07:52:19.281Z"
+    },
+    {
+      "state": "APPROACH_PAD",
+      "altitude": 3.986,
+      "timestamp": "2026-12-01T07:52:19.457Z"
+    },
+    {
+      "state": "APPROACH_PAD",
+      "altitude": 3.985,
+      "timestamp": "2026-12-01T07:52:19.675Z"
+    },
+    {
+      "state": "APPROACH_PAD",
+      "altitude": 3.982,
+      "timestamp": "2026-12-01T07:52:19.877Z"
+    },
+    {
+      "state": "APPROACH_PAD",
+      "altitude": 3.981,
+      "timestamp": "2026-12-01T07:52:20.064Z"
+    },
+    {
+      "state": "APPROACH_PAD",
+      "altitude": 3.98,
+      "timestamp": "2026-12-01T07:52:20.335Z"
+    },
+    {
+      "state": "APPROACH_PAD",
+      "altitude": 3.98,
+      "timestamp": "2026-12-01T07:52:20.533Z"
+    },
+    {
+      "state": "APPROACH_PAD",
+      "altitude": 3.981,
+      "timestamp": "2026-12-01T07:52:20.727Z"
+    },
+    {
+      "state": "ALIGN_PAD",
+      "altitude": 3.982,
+      "timestamp": "2026-12-01T07:52:20.921Z"
+    },
+    {
+      "state": "ALIGN_PAD",
+      "altitude": 3.982,
+      "timestamp": "2026-12-01T07:52:21.132Z"
+    },
+    {
+      "state": "ALIGN_PAD",
+      "altitude": 3.984,
+      "timestamp": "2026-12-01T07:52:21.326Z"
+    },
+    {
+      "state": "ALIGN_PAD",
+      "altitude": 3.986,
+      "timestamp": "2026-12-01T07:52:21.524Z"
+    },
+    {
+      "state": "ALIGN_PAD",
+      "altitude": 3.987,
+      "timestamp": "2026-12-01T07:52:21.721Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 3.986,
+      "timestamp": "2026-12-01T07:52:21.925Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 3.985,
+      "timestamp": "2026-12-01T07:52:22.124Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 3.97,
+      "timestamp": "2026-12-01T07:52:22.379Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 3.942,
+      "timestamp": "2026-12-01T07:52:22.584Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 3.902,
+      "timestamp": "2026-12-01T07:52:22.779Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 3.859,
+      "timestamp": "2026-12-01T07:52:22.953Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 3.795,
+      "timestamp": "2026-12-01T07:52:23.171Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 3.708,
+      "timestamp": "2026-12-01T07:52:23.422Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 3.617,
+      "timestamp": "2026-12-01T07:52:23.632Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 3.536,
+      "timestamp": "2026-12-01T07:52:23.818Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 3.454,
+      "timestamp": "2026-12-01T07:52:24.021Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 3.357,
+      "timestamp": "2026-12-01T07:52:24.214Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 3.26,
+      "timestamp": "2026-12-01T07:52:24.436Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 3.158,
+      "timestamp": "2026-12-01T07:52:24.627Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 3.062,
+      "timestamp": "2026-12-01T07:52:24.831Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 2.977,
+      "timestamp": "2026-12-01T07:52:25.029Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 2.892,
+      "timestamp": "2026-12-01T07:52:25.229Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 2.807,
+      "timestamp": "2026-12-01T07:52:25.419Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 2.683,
+      "timestamp": "2026-12-01T07:52:25.685Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 2.591,
+      "timestamp": "2026-12-01T07:52:25.886Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 2.503,
+      "timestamp": "2026-12-01T07:52:26.082Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 2.41,
+      "timestamp": "2026-12-01T07:52:26.272Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 2.301,
+      "timestamp": "2026-12-01T07:52:26.471Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 2.206,
+      "timestamp": "2026-12-01T07:52:26.681Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 2.117,
+      "timestamp": "2026-12-01T07:52:26.880Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 2.032,
+      "timestamp": "2026-12-01T07:52:27.072Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 1.915,
+      "timestamp": "2026-12-01T07:52:27.331Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 1.82,
+      "timestamp": "2026-12-01T07:52:27.521Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 1.726,
+      "timestamp": "2026-12-01T07:52:27.724Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 1.623,
+      "timestamp": "2026-12-01T07:52:27.930Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 1.529,
+      "timestamp": "2026-12-01T07:52:28.123Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 1.419,
+      "timestamp": "2026-12-01T07:52:28.315Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 1.328,
+      "timestamp": "2026-12-01T07:52:28.530Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 1.243,
+      "timestamp": "2026-12-01T07:52:28.710Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 1.147,
+      "timestamp": "2026-12-01T07:52:28.928Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 1.06,
+      "timestamp": "2026-12-01T07:52:29.108Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 0.934,
+      "timestamp": "2026-12-01T07:52:29.370Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 0.82,
+      "timestamp": "2026-12-01T07:52:29.576Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 0.706,
+      "timestamp": "2026-12-01T07:52:29.765Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 0.591,
+      "timestamp": "2026-12-01T07:52:29.968Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 0.48,
+      "timestamp": "2026-12-01T07:52:30.174Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 0.4,
+      "timestamp": "2026-12-01T07:52:30.373Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 0.343,
+      "timestamp": "2026-12-01T07:52:30.582Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 0.298,
+      "timestamp": "2026-12-01T07:52:30.778Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 0.268,
+      "timestamp": "2026-12-01T07:52:30.962Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 0.236,
+      "timestamp": "2026-12-01T07:52:31.211Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 0.21,
+      "timestamp": "2026-12-01T07:52:31.423Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 0.151,
+      "timestamp": "2026-12-01T07:52:31.615Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": 0.039,
+      "timestamp": "2026-12-01T07:52:31.823Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": -0.064,
+      "timestamp": "2026-12-01T07:52:32.004Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": -0.056,
+      "timestamp": "2026-12-01T07:52:32.232Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": -0.043,
+      "timestamp": "2026-12-01T07:52:32.419Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": -0.03,
+      "timestamp": "2026-12-01T07:52:32.635Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": -0.02,
+      "timestamp": "2026-12-01T07:52:32.864Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": -0.011,
+      "timestamp": "2026-12-01T07:52:33.086Z"
+    },
+    {
+      "state": "DESCEND",
+      "altitude": -0.005,
+      "timestamp": "2026-12-01T07:52:33.284Z"
+    },
+    {
+      "state": "TOUCHDOWN",
+      "altitude": -0.001,
+      "timestamp": "2026-12-01T07:52:33.474Z"
+    }
+  ],
+  "final_telemetry": {
+    "telemetry_id": "sample-111494319",
+    "timestamp": "2026-12-01T07:52:40.616Z",
+    "frame": "GAZEBO_WORLD_ENU",
+    "id": "X500-01",
+    "x": -0.05,
+    "y": -0.011,
+    "z": 0.228,
+    "altitude_m": -0.012,
+    "roll": -0.03,
+    "pitch": -0.08,
+    "yaw": 14.99,
+    "attitude_convention": "ENU_FLU_RZYX_DEG",
+    "speed": 0.0,
+    "battery": 99.0,
+    "voltage": 16.2,
+    "flight_mode": "IDLE",
+    "armed": false,
+    "emergency": false,
+    "latitude": 35.8888999,
+    "longitude": 128.6102992,
+    "gps": "3D_FIX",
+    "satellites": 10,
+    "mavlink": "CONNECTED",
+    "camera_stream_url": "http://127.0.0.1:8080/camera",
+    "ext": {
+      "valid": true,
+      "connected": true,
+      "source": "sim",
+      "orientation_q": {
+        "x": -0.00015,
+        "y": -0.00074,
+        "z": 0.13047,
+        "w": 0.99145
+      },
+      "velocity_mps": {
+        "x": 0.0,
+        "y": -0.002,
+        "z": -0.004
+      },
+      "ground_speed_mps": 0.0,
+      "target": null,
+      "px4_mode": "OFFBOARD",
+      "landed": true,
+      "commander": {
+        "phase": null,
+        "paused": null,
+        "message": "disarmed"
+      },
+      "last_command": {
+        "command_id": "auto-1149317",
+        "command": "LAND",
+        "accepted": true,
+        "reason": "land at (-0.06, 0.01)",
+        "x": -0.06414387152474788,
+        "y": 0.0102657084648351
+      },
+      "t_sim": 1796111559.9739,
+      "gps_fix_type": 3,
+      "z_bottom": -0.012,
+      "vehicle_origin_z_offset_m": 0.24,
+      "altitude_amsl_m": 50.19,
+      "battery_warning": 0
+    }
+  },
+  "rates": {
+    "scene_poll_hz": 9.994950763015071,
+    "unique_telemetry_hz": 9.994950763015071,
+    "unique_ai_hz": 4.895486088007382
+  },
+  "real_hardware_verified": false
+}

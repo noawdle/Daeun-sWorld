@@ -5,7 +5,7 @@ from . import camera_geometry as cg
 def detection(cls, bbox, conf, index, stamp, K, tel, xyz, rpy, ground_z):
     u, v = (bbox[0]+bbox[2])/2, (bbox[1]+bbox[3])/2
     point = cg.pixel_to_ground(u, v, K, tel['position_m'], tel['orientation_q'], ground_z,
-                              mount_xyz=xyz, mount_rpy=rpy)
+                              mount_xyz=xyz, mount_rpy=rpy) if tel is not None and K is not None else None
     pos = dict(zip(('x','y','z'), point)) if point is not None else None
     return {'id': f'{cls.lower()}-ai-{index}', 'class': cls, 'conf': conf, 'confidence': conf,
             'bbox_xyxy': bbox, 'center_px': {'u': u, 'v': v}, 'timestamp': stamp,

@@ -24,7 +24,9 @@ def _setup(context, *args, **kwargs):
     model_inst = f"{g('model')}_{g('instance')}"
     origin = [float(g('spawn_x')), float(g('spawn_y')), float(g('base_height'))]
     cfg = g('config') or os.path.join(get_package_share_directory('vertiport_sim'), 'config', 'vertiport.yaml')
-    common = [cfg, {'origin_offset_enu': origin, 'world_name': world}]
+    common = [cfg, {'origin_offset_enu': origin, 'world_name': world}] if sim else [cfg]
+    if not sim and not g('config'):
+        raise ValueError('REAL requires explicit measured configuration; use deploy/jetson/run_onboard.sh')
 
     actions = []
     if sim:
@@ -53,10 +55,11 @@ def _setup(context, *args, **kwargs):
                                               'tf_stamp_source': 'px4' if sim else 'ros'}]))
     actions.append(Node(package='vertiport_sim', executable='http_bridge',
                         name='vertiport_http_bridge', output='screen',
-                        parameters=common + [{'http_port': int(g('http_port')),
+                        parameters=common + [{'source': 'sim' if sim else 'real',
+                                              'http_port': int(g('http_port')),
                                               'camera_topic': g('camera_topic'),
                                               'camera_info_topic': g('camera_info_topic')}]))
-    if not sim and os.getenv('VERTIPORT_JETSON_CAMERA_SOURCE'):
+    if not sim and (os.getenv('VERTIPORT_CAMERA_SOURCE') or os.getenv('VERTIPORT_JETSON_CAMERA_SOURCE') or os.getenv('VERTIPORT_REAL_CONFIG')):
         actions.append(Node(package='vertiport_sim', executable='jetson_camera',
                             name='vertiport_jetson_camera', output='screen', parameters=common))
     if g('perception_yolo').lower() in ('1', 'true', 'yes'):

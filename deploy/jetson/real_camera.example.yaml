@@ -1,0 +1,24 @@
+# Preview configuration. Replace nulls with measurements before calibrated: true.
+camera:
+  source: /dev/video0
+  backend: auto                # auto: USB/URL; gstreamer: CSI pipeline ending in appsink
+  calibrated: false
+  intrinsics:
+    width: null
+    height: null
+    fx: null
+    fy: null
+    cx: null
+    cy: null
+    D: []
+    distortion_model: plumb_bob
+  extrinsics:
+    translation_m: [0.0, 0.0, 0.0]
+    roll_deg: null
+    pitch_deg: null
+    yaw_deg: null
+frame:
+  # PX4 local NED origin in the shared ENU world. Measure at EKF initialization.
+  origin_offset_enu: null
+  ground_z: null
+  gear_height_m: null  # measured base_link height at contact; current controller requires <0.5 m

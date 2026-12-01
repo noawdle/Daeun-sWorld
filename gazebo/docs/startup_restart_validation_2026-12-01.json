@@ -1,0 +1,225 @@
+{
+  "clock_collision_reproduction": {
+    "samples": 5316,
+    "backward_jumps": 2244,
+    "examples": [
+      [
+        63.892,
+        0.008
+      ],
+      [
+        63.896,
+        0.012
+      ],
+      [
+        63.9,
+        0.016
+      ],
+      [
+        63.908,
+        0.024
+      ],
+      [
+        63.912,
+        0.028
+      ],
+      [
+        63.916,
+        0.032
+      ],
+      [
+        63.92,
+        0.036
+      ],
+      [
+        63.924,
+        0.04
+      ]
+    ],
+    "log_dir": "/home/leedaeun/Daeun-sWorld/gazebo/logs/78058d9835344574b3b2c7912e045fa9"
+  },
+  "cycles": [
+    {
+      "cycle": 1,
+      "health": {
+        "api_version": "1",
+        "status": "ok",
+        "simulation_ready": true,
+        "real_ready": false,
+        "real_readiness": null,
+        "timestamp": "2026-12-01T07:50:19.710Z",
+        "components": {
+          "telemetry": {
+            "ok": true,
+            "age_s": 0.045
+          },
+          "px4": {
+            "ok": true,
+            "armed": false,
+            "mode": "AUTO_LOITER"
+          },
+          "commander": {
+            "ok": true,
+            "state": "IDLE"
+          },
+          "gazebo_world": {
+            "ok": true,
+            "scenario": "S0_clear"
+          },
+          "camera": {
+            "ok": true,
+            "stamp": 39.936,
+            "frame_id": "camera_link",
+            "width": 1280,
+            "height": 960,
+            "encoding": "rgb8",
+            "fps": 23.3,
+            "age_s": 0.028
+          },
+          "perception": {
+            "ok": true,
+            "age_s": 0.147
+          },
+          "decision": {
+            "ok": false,
+            "age_s": null
+          }
+        }
+      },
+      "counts": {
+        "gazebo": 1,
+        "px4": 1,
+        "agent": 1
+      },
+      "model_count": 1,
+      "logs": "/home/leedaeun/Daeun-sWorld/gazebo/logs/5afe9cb05c7c4c318f9a203a4756e589",
+      "startup_log": "Starting cleanup of verified project processes...\nVerified: no managed process remains.\nReady: Gazebo scene service\nClock advancing: 0.008 0.192\nReady: Agent process\nReady: PX4 DDS client\n{\"vehicle_local_position\": {\"messages\": 121, \"hz\": 50.010418607979275, \"timestamp\": 1796111393233582}, \"vehicle_status\": {\"messages\": 5, \"hz\": 1.9844619359065183, \"timestamp\": 1796111393249582}}\nReady: HTTP health / simulation_ready\nStarted vp. Logs: /home/leedaeun/Daeun-sWorld/gazebo/logs/5afe9cb05c7c4c318f9a203a4756e589\nBackend: http://localhost:8080/api/health\n",
+      "imu_errors": 0,
+      "disconnect_loops": 0,
+      "agent_sessions": 1
+    },
+    {
+      "cycle": 2,
+      "health": {
+        "api_version": "1",
+        "status": "ok",
+        "simulation_ready": true,
+        "real_ready": false,
+        "real_readiness": null,
+        "timestamp": "2026-12-01T07:51:07.476Z",
+        "components": {
+          "telemetry": {
+            "ok": true,
+            "age_s": 0.009
+          },
+          "px4": {
+            "ok": true,
+            "armed": false,
+            "mode": "AUTO_LOITER"
+          },
+          "commander": {
+            "ok": true,
+            "state": "IDLE"
+          },
+          "gazebo_world": {
+            "ok": true,
+            "scenario": "S0_clear"
+          },
+          "camera": {
+            "ok": true,
+            "stamp": 39.9,
+            "frame_id": "camera_link",
+            "width": 1280,
+            "height": 960,
+            "encoding": "rgb8",
+            "fps": 25.5,
+            "age_s": 0.031
+          },
+          "perception": {
+            "ok": true,
+            "age_s": 0.159
+          },
+          "decision": {
+            "ok": false,
+            "age_s": null
+          }
+        }
+      },
+      "counts": {
+        "gazebo": 1,
+        "px4": 1,
+        "agent": 1
+      },
+      "model_count": 1,
+      "logs": "/home/leedaeun/Daeun-sWorld/gazebo/logs/e3af3c587fff4222b24f190ecc4a7a4f",
+      "startup_log": "Starting cleanup of verified project processes...\nSIGTERM: 40275 gz sim -r /home/leedaeun/Daeun-sWorld/gazebo/sim/worlds/vertiport.sdf -s --headless-rendering               \nSIGTERM: 40277 bash /home/leedaeun/Daeun-sWorld/gazebo/scripts/sim_component.sh gazebo \nSIGTERM: 40278 tee /home/leedaeun/Daeun-sWorld/gazebo/logs/5afe9cb05c7c4c318f9a203a4756e589/gazebo.log \nVerified: no managed process remains.\nReady: Gazebo scene service\nClock advancing: 0.008 0.196\nReady: Agent process\nReady: PX4 DDS client\n{\"vehicle_local_position\": {\"messages\": 111, \"hz\": 50.001013997834626, \"timestamp\": 1796111441043348}, \"vehicle_status\": {\"messages\": 5, \"hz\": 1.9837870391925294, \"timestamp\": 1796111441051348}}\nReady: HTTP health / simulation_ready\nStarted vp. Logs: /home/leedaeun/Daeun-sWorld/gazebo/logs/e3af3c587fff4222b24f190ecc4a7a4f\nBackend: http://localhost:8080/api/health\n",
+      "imu_errors": 0,
+      "disconnect_loops": 0,
+      "agent_sessions": 1
+    },
+    {
+      "cycle": 3,
+      "health": {
+        "api_version": "1",
+        "status": "ok",
+        "simulation_ready": true,
+        "real_ready": false,
+        "real_readiness": null,
+        "timestamp": "2026-12-01T07:51:55.339Z",
+        "components": {
+          "telemetry": {
+            "ok": true,
+            "age_s": 0.003
+          },
+          "px4": {
+            "ok": true,
+            "armed": false,
+            "mode": "AUTO_LOITER"
+          },
+          "commander": {
+            "ok": true,
+            "state": "IDLE"
+          },
+          "gazebo_world": {
+            "ok": true,
+            "scenario": "S0_clear"
+          },
+          "camera": {
+            "ok": true,
+            "stamp": 39.6,
+            "frame_id": "camera_link",
+            "width": 1280,
+            "height": 960,
+            "encoding": "rgb8",
+            "fps": 26.4,
+            "age_s": 0.009
+          },
+          "perception": {
+            "ok": true,
+            "age_s": 0.195
+          },
+          "decision": {
+            "ok": false,
+            "age_s": null
+          }
+        }
+      },
+      "counts": {
+        "gazebo": 1,
+        "px4": 1,
+        "agent": 1
+      },
+      "model_count": 1,
+      "logs": "/home/leedaeun/Daeun-sWorld/gazebo/logs/6743dba021d34984bef39532e0c1df45",
+      "startup_log": "Starting cleanup of verified project processes...\nVerified: no managed process remains.\nReady: Gazebo scene service\nClock advancing: 0.108 0.196\nReady: Agent process\nReady: PX4 DDS client\n{\"vehicle_local_position\": {\"messages\": 106, \"hz\": 49.98751928284921, \"timestamp\": 1796111488807675}, \"vehicle_status\": {\"messages\": 5, \"hz\": 1.9837016759309518, \"timestamp\": 1796111488827675}}\nReady: HTTP health / simulation_ready\nStarted vp. Logs: /home/leedaeun/Daeun-sWorld/gazebo/logs/6743dba021d34984bef39532e0c1df45\nBackend: http://localhost:8080/api/health\n",
+      "imu_errors": 0,
+      "disconnect_loops": 0,
+      "agent_sessions": 1
+    }
+  ],
+  "final_bridge_hz": 20.004247775323012,
+  "ros_domain_id": "30",
+  "px4_domain_id": 30,
+  "client_key": 1,
+  "agent_udp": "127.0.0.1:8888"
+}

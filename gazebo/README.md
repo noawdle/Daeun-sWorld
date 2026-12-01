@@ -63,7 +63,7 @@ PX4 v1.17.0, px4_msgs release/1.17, Gazebo Harmonic, XRCE Agent v2.4.3 은 두 �
 
 ### 2.1 스크립트 설치 (권장)
 ```bash
-git clone <this repo> ~/vertiport_gazebo && cd ~/vertiport_gazebo
+git clone <this repo> ~/Daeun-sWorld/gazebo && cd ~/Daeun-sWorld/gazebo
 bash scripts/check_env.sh          # 환경 점검 (아무것도 바꾸지 않음)
 bash scripts/install.sh            # 30~60분, 디스크 약 15 GB
 bash scripts/verify_versions.sh    # 버전 · 메시지 정의 일치 확인
@@ -94,11 +94,10 @@ git clone -b v2.4.3 https://github.com/eProsima/Micro-XRCE-DDS-Agent.git ~/Micro
 cd ~/Micro-XRCE-DDS-Agent && mkdir build && cd build && cmake .. && make -j$(nproc) && sudo make install && sudo ldconfig /usr/local/lib/
 
 # ⑤ 워크스페이스
-cd ~/vertiport_gazebo/ros2_ws/src && git clone -b release/1.17 https://github.com/PX4/px4_msgs.git
-cd ~/vertiport_gazebo/ros2_ws && source /opt/ros/humble/setup.bash && colcon build --symlink-install
+cd ~/Daeun-sWorld/gazebo/ros2_ws/src && git clone -b release/1.17 https://github.com/PX4/px4_msgs.git
+cd ~/Daeun-sWorld/gazebo/ros2_ws && source /opt/ros/humble/setup.bash && colcon build --symlink-install
 
-# ⑥ 버티포트 world 를 PX4 worlds 폴더에 링크
-ln -sfn ~/vertiport_gazebo/sim/worlds/vertiport.sdf ~/PX4-Autopilot/Tools/simulation/gz/worlds/vertiport.sdf
+# world 실행은 scripts/run_sim.sh가 repository 경로로 직접 처리한다.
 ```
 
 ---
@@ -106,30 +105,20 @@ ln -sfn ~/vertiport_gazebo/sim/worlds/vertiport.sdf ~/PX4-Autopilot/Tools/simula
 ## 3. 실행
 
 ```bash
-bash scripts/run_sim.sh            # tmux: agent / px4 / ros / shell 창
-bash scripts/run_sim.sh --demo     # + 자동 미션, 가짜 탐지(perception_stub), 하강 중 사람 등장 → HOLD → RESUME
+bash scripts/run_sim.sh            # tmux: gazebo / agent / px4 / ros 창
+bash scripts/run_sim.sh --demo     # 자동 미션 + 가짜 탐지(perception_stub), 실제 YOLO 제외
 bash scripts/run_sim.sh --headless # Gazebo GUI 없이
 bash scripts/run_sim.sh --kill     # 종료
 ```
 - tmux 창 이동은 `Ctrl+b` 다음 숫자 키. 세션에서 나올 때는 `Ctrl+b d`, 다시 들어갈 때는 `tmux attach -t vp`.
-- **대시보드 접속**: `http://<Gazebo PC IP>:8080` (같은 네트워크면 다른 PC 에서도 접속 가능)
+- **관제 Dashboard**: 노트북 Streamlit `http://localhost:8501`
+- **Backend API**: `http://<Gazebo PC IP>:8080`
 - **점검 뷰어**: 브라우저에서 `http://localhost:8080/` 을 연다. 지도, 카메라, 명령 버튼이 있다.
 
-터미널 3개로 직접 실행하려면:
-```bash
-# [1] DDS Agent
-MicroXRCEAgent udp4 -p 8888
-# [2] PX4 + Gazebo
-export GZ_SIM_RESOURCE_PATH=~/vertiport_gazebo/sim/models:$GZ_SIM_RESOURCE_PATH
-cd ~/PX4-Autopilot && PX4_GZ_WORLD=vertiport PX4_GZ_MODEL_POSE="-6,0,0,0,0,0" \
-  PX4_PARAM_COM_RCL_EXCEPT=4 make px4_sitl gz_x500_mono_cam_down
-# PX4 가 뜨면 pxh> 에서 (QGC 없이 arm 하려면 필수, 환경변수로는 적용 안 됨)
-param set NAV_DLL_ACT 0
-# [3] ROS 2 노드 (commander, telemetry_bridge, http_bridge, scenario_manager, gz 카메라 브리지)
-source /opt/ros/humble/setup.bash && source ~/vertiport_gazebo/ros2_ws/install/setup.bash
-ros2 launch vertiport_sim sim.launch.py spawn_x:=-6.0 spawn_y:=0.0
-```
-launch 옵션: `http_port:=8080`, `mock_judge:=true`, `auto_mission:=true`, `perception_stub:=true`, `sim:=false`(실기체).
+Gazebo와 PX4를 수동으로 따로 실행하지 않고 `run_sim.sh`를 사용한다.
+실제 AI 기본 실행 전에 `sim.env.example`을 `sim.env`로 복사하고 모델 경로를 설정한다.
+launch 세부 옵션: `http_port:=8080`, `perception_yolo:=true`, `mock_judge:=true`,
+`auto_mission:=true`, `perception_stub:=true`. REAL은 `deploy/jetson/run_onboard.sh`를 사용한다.
 
 ## 4. 사용 예
 
@@ -188,7 +177,7 @@ ros2 run tf2_ros tf2_echo map camera_optical_frame
 ## 7. 구조
 
 ```
-vertiport_gazebo/
+gazebo/
 ├── versions.env                       ← 팀 고정 버전 (단일 기준)
 ├── docs/INTERFACE.md                  ← 통합 데이터 규격 v1.1
 ├── scripts/  check_env.sh · install.sh · verify_versions.sh · run_sim.sh
@@ -247,3 +236,32 @@ python3 test/http_fake_ros.py    # 대시보드 API v1 전체 (필드·자료형
 | 시나리오 객체가 안 생김 | `gz service -l \| grep /world/vertiport/create` 확인 (UserCommands 필요) |
 | 위치가 패드 기준으로 어긋남 | `PX4_GZ_MODEL_POSE` 와 launch 의 `spawn_x/spawn_y` 가 같은지 확인 (run_sim.sh 는 `SPAWN_X/SPAWN_Y` 하나로 맞춤) |
 | 패드 인식률이 낮음 | `sim/models/vp_pad/materials/textures/pad.png` 를 실제 패드를 위에서 찍은 정사각 사진으로 교체 |
+
+## 단일 명령 startup (2026-12-01 수정)
+
+최초 한 번 `sim.env.example`을 `sim.env`로 복사하고 pad 모델 경로를 설정한다.
+FOD는 repository `train_model/weights/best.pt`를 기본으로 사용한다.
+
+```bash
+cd ~/Daeun-sWorld/gazebo
+bash scripts/run_sim.sh
+```
+
+`sim/worlds/vertiport.sdf`를 repo 기준으로 확인한 후 Gazebo를 직접 실행한다.
+실행마다 고유 `GZ_PARTITION`을 부여하고 scene service와 실제 clock 증가를 확인한다. PX4는 `PX4_GZ_STANDALONE=1`로
+준비된 world에 연결한다. 사용자별 world symlink/수동 gz 실행은 필요 없다.
+Agent, ROS telemetry/commander/scenario, 실제 YOLO, Autoland/HTTP Bridge까지 같은 tmux `vp` 세션에 올라온다.
+순서는 소유 프로세스 정리 → Gazebo/service/clock → Agent → PX4 DDS 연결 → 실제 위치·상태 연속 수신 → ROS → HTTP health이다.
+`logs/<run-id>/{gazebo,px4,agent,ros}.log`를 보존하며 `logs/managed.json`에 현재 실행 및 PID/starttime을 기록한다.
+준비 확인은 제한 시간 내 성공해야 하며 실패하면 로그 위치와 구성요소 로그를 출력하고 해당 실행을 정리한 뒤 비정상 종료한다.
+PX4 v1.17의 실제 토픽은 `/fmu/out/vehicle_local_position_v1`, `/fmu/out/vehicle_status_v1`이다.
+ROS domain은 기본 0이며 PX4와 ROS에 같은 값을 명시적으로 전달한다. Agent UDP port는 8888, API port는 8080이다.
+`--headless` 또는 sim.env의 `HEADLESS=1`로 GUI 없이 실행 가능하다.
+종료는 `bash scripts/run_sim.sh --kill`이다. 동일 UID·실행 token으로 소유 프로세스를 찾아 starttime으로 PID 재사용을 확인한 뒤 TERM, 5초 대기, KILL, 종료 확인을 수행한다.
+tmux만 종료해서 남은 자식 프로세스도 다음 실행 시 정리한다. 이전 버전은 프로젝트 REPO/WORLD_FILE/TMUX 환경이 모두 일치하는 프로세스만 정리한다.
+다른 tmux 서버나 수동 Gazebo는 종료하지 않는다. GUI 연결/수동 Gazebo 조회에는 `logs/managed.json`의 partition을 사용해야 한다.
+다른 PX4/Agent 또는 사용 중인 8888/8080 포트가 있으면 원인을 출력하고 시작을 거절한다.
+단일 lifecycle lock으로 동시에 시작/종료하는 명령을 막는다. 시작 명령은 health OK 전에는 성공으로 반환하지 않는다.
+`--demo`는 기존 stub/mock judge 시연용이며 실제 YOLO 기본 실행과 구분한다.
+
+Jetson 실제 backend와 노트북 관제 분리는 [Jetson 배포 문서](../deploy/jetson/README.md)를 따른다.

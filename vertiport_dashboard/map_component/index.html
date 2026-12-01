@@ -29,6 +29,7 @@ main:fullscreen { width: 100vw; height: 100vh; overflow: auto; background: #0c17
 .twin-status #safety[data-state="NO_LAND"], .twin-status #safety[data-state="UNSAFE"] { color: #f87171; }
 p { margin: 0; padding: 7px 8px; }
 </style>
+<script src="./live.js"></script>
 <script type="importmap">
 {"imports":{"three":"./vendor/three-0.180.0/build/three.module.min.js"}}
 </script>
@@ -47,6 +48,7 @@ p { margin: 0; padding: 7px 8px; }
 <canvas id="map2d" hidden width="560" height="360" aria-label="버티포트 로컬 좌표 지도"></canvas>
 <p id="legend">● 현재 · ◆ 시작 · ◇ 목표 · 실선 이동 궤적 · 점선 목표 경로</p>
 <section class="twin-status" aria-label="위치 및 FOD 정보">
+<div><small>Autoland / Camera / Battery</small><strong id="liveState"></strong></div>
 <div><small>데이터 출처</small><strong id="source"></strong></div>
 <div><small>X/Y/Z <span>(m)</span></small><strong id="position"></strong></div>
 <div><small>Roll/Pitch/Yaw <span>(°)</span></small><strong id="attitude"></strong></div>
@@ -138,6 +140,7 @@ p { margin: 0; padding: 7px 8px; }
     if (viewMode === "2d") draw();
     viewer?.update(data);
     const format = values => values?.map(n => n.toFixed(2)).join(" / ") ?? "미확인";
+    node("liveState").textContent = `${info.autoland || "—"} / ${info.cameraStatus || "—"} / ${info.expired || info.battery == null ? "—" : info.battery + "%"}`;
     node("source").textContent = `${info.mode || "—"} · ${info.source || "—"} · ${info.expired ? "데이터 지연" : info.connection || "—"}`;
     node("position").textContent = format(data.position);
     node("attitude").textContent = format(info.expired ? null : info.attitude);
@@ -191,7 +194,16 @@ p { margin: 0; padding: 7px 8px; }
   node("show2d").addEventListener("click", () => selectView("2d"), options);
   window.addEventListener("message", event => {
     if (event.source !== parent || event.data?.type !== "streamlit:render") return;
-    incoming = event.data.args;
+    const next = event.data.args;
+    // Keep newer direct samples while Streamlit updates controls at a slower rate.
+    if (incoming?.twin?.live && next.twin?.live && incoming.twin.live.url === next.twin.live.url &&
+        Date.parse(incoming.twin.timestamp) > Date.parse(next.twin.timestamp)) {
+      incoming = {...next, position:incoming.position, path:incoming.path,
+                  twin:{...incoming.twin, live:next.twin.live}};
+    } else incoming = next;
+    if (incoming.twin?.live && Date.now()-Date.parse(incoming.twin.timestamp) > incoming.twin.live.stale_ms)
+      incoming = VertiportLive.disconnected(incoming);
+    startLive();
     if (pending?.id === incoming.handled_click) pending = undefined;
     clearTimeout(telemetryTimer);
     clearTimeout(fodTimer);
@@ -205,6 +217,38 @@ p { margin: 0; padding: 7px 8px; }
     }, incoming.twin.fod.valid_for_ms ?? 3000);
     refresh();
   }, options);
+  let liveKey = null, liveTimer = null, liveRequest = null;
+  function startLive() {
+    const cfg = incoming?.twin?.live;
+    const key = cfg ? JSON.stringify([cfg, incoming.twin.mode]) : null;
+    if (key === liveKey) return;
+    liveKey = key;
+    clearTimeout(liveTimer);
+    liveRequest?.abort();
+    if (!cfg) return;
+    async function poll() {
+      const started = performance.now();
+      const controller = new AbortController();
+      liveRequest = controller;
+      const timeout = setTimeout(() => controller.abort(), Math.min(1000,cfg.stale_ms));
+      try {
+        const response = await fetch(cfg.url + '/api/scene', {signal:controller.signal,cache:'no-store'});
+        if (!response.ok) throw new Error('Backend HTTP ' + response.status);
+        const scene = await response.json();
+        if (liveKey !== key) return;
+        incoming = VertiportLive.update(incoming,scene);
+      } catch (_) {
+        if (liveKey !== key) return;
+        incoming = VertiportLive.disconnected(incoming, incoming.twin.mode==='REAL' ? 'REAL TELEMETRY DISCONNECTED' : 'TELEMETRY STALE');
+      } finally { clearTimeout(timeout); }
+      if (liveKey !== key) return;
+      clearTimeout(telemetryTimer);
+      telemetryTimer=setTimeout(() => {incoming=VertiportLive.disconnected(incoming);refresh();},incoming.twin.valid_for_ms||cfg.stale_ms);
+      refresh();
+      liveTimer=setTimeout(poll,Math.max(0,VertiportLive.interval(cfg.hz)-(performance.now()-started)));
+    }
+    poll();
+  }
   canvas.addEventListener("click", event => {
     if (!data) return;
     const rect = canvas.getBoundingClientRect();
@@ -218,6 +262,7 @@ p { margin: 0; padding: 7px 8px; }
   observer.observe(document.querySelector("main"));
   window.addEventListener("pagehide", () => {
     lifetime.abort();
+    liveKey=null; clearTimeout(liveTimer); liveRequest?.abort();
     observer.disconnect();
     clearTimeout(telemetryTimer);
     clearTimeout(fodTimer);

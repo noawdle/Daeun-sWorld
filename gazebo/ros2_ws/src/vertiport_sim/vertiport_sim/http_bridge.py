@@ -38,6 +38,7 @@ from std_msgs.msg import String
 from . import dashboard_api as dapi
 from . import frames
 from .judge_core import landing_gate
+from .real_readiness import real_readiness
 from .autoland_core import AutolandCore, ai_safety, perception_ready, start_ready
 from . import camera_geometry
 
@@ -144,6 +145,9 @@ class HttpBridge(Node):
     def __init__(self):
         super().__init__('vertiport_http_bridge')
         p = self.declare_parameter
+        self.source = p('source', 'sim').value
+        self.commands_enabled = bool(p('commands_enabled', self.source == 'sim').value)
+        self.real_calibrated = bool(p('real_camera_calibrated', False).value)
         self.host = p('http_host', '0.0.0.0').value
         self.port = int(p('http_port', 8080).value)
         self.public_base = p('public_base_url', '').value.rstrip('/')
@@ -218,6 +222,8 @@ class HttpBridge(Node):
             d = json.loads(msg.data)
         except json.JSONDecodeError:
             return
+        if self.source == 'real' and d.get('source') != 'real':
+            return
         self.tel.set(d)
         self.tlog.add(d.get('telemetry_id'), d.get('t_sample') or d.get('t'))
 
@@ -251,6 +257,11 @@ class HttpBridge(Node):
         return age is not None and age < self.stale_s
 
     # ------------------------------------------------------------ API
+    def real_status(self):
+        return real_readiness(self.tel.data, self.perc.data, time.time(),
+                             camera_age=self.streams['camera_down'].age(),
+                             calibrated=self.real_calibrated, commands=self.commands_enabled)
+
     def api_autoland(self, host=None):
         with self.lock:
             p = self.perc.data or {}
@@ -258,10 +269,13 @@ class HttpBridge(Node):
                          'safety': self.autoland_safety(),
                          'terminal_pad_track': self.autoland.terminal_track_valid(self.tel.data, time.time()),
                          'hazard_source': self.gazebo_safety_source if (self.tel.data or {}).get('source') == 'sim' else 'AI',
-                         'start_ready': self._fresh() and start_ready(self.tel.data, time.time())
+                         'readiness': self.real_status() if self.source == 'real' else None,
+                         'start_ready': (self.source != 'real' or self.real_status()['real_ready']) and self._fresh() and start_ready(self.tel.data, time.time())
                                         and not self.autoland.active}
 
     def autoland_safety(self):
+        if self.source == 'real' and not self.real_status()['real_ready']:
+            return {'decision': 'HOLD', 'reason': 'REAL hardware/config not ready', 'source': 'AI'}
         base = self.safety_decision()
         gt_fod = (self.tel.data or {}).get('source') == 'sim' and self.gazebo_safety_source == 'ground_truth'
         tracked = self.autoland.terminal_track_valid(self.tel.data, time.time())
@@ -325,7 +339,9 @@ class HttpBridge(Node):
             status = 'ok'
         else:
             status = 'degraded'
-        return 200, {'api_version': dapi.API_VERSION, 'status': status, 'simulation_ready': ready,
+        return 200, {'api_version': dapi.API_VERSION, 'status': status, 'simulation_ready': ready and self.source == 'sim',
+                     'real_ready': self.real_status()['real_ready'] if self.source == 'real' else False,
+                     'real_readiness': self.real_status() if self.source == 'real' else None,
                      'timestamp': dapi.iso_utc(time.time()), 'components': comp}
 
     def api_telemetry(self, host=None):
@@ -383,6 +399,8 @@ class HttpBridge(Node):
         return round(math.degrees(2 * math.atan(ci.width / 2 / ci.k[0])), 2)
 
     def safety_decision(self):
+        if self.source == 'real' and not self.real_status()['real_ready']:
+            return {'decision': 'HOLD', 'reason': 'REAL hardware/config not ready', 'source': 'AI'}
         gt = self.gt.data
         pending = self.scenario_pending_request
         # Do not release a request until a post-request, completed GT arrives.
@@ -405,12 +423,13 @@ class HttpBridge(Node):
                             telemetry_max_age=self.stale_s)
 
     def api_scene(self, host=None):
-        gt, perc, dec = self.gt.data, self.perc.data, self.dec.data
+        gt = None if self.source == 'real' else self.gt.data
+        perc, dec = self.perc.data, self.dec.data
         _, drone = self.api_telemetry(host)
         pad = (gt or {}).get('pad') or {'id': 'pad_1', 'x': self.pad_xy[0], 'y': self.pad_xy[1], 'z': self.pad_z,
                                         'size_m': self.pad_size}
         lp = (perc or {}).get('landing_pad')
-        real = (self.tel.data or {}).get('source') == 'real'
+        real = self.source == 'real'
         ai_valid = perception_ready(perc, time.time()) and self.perc.age() < 1.0
         ai_objects = [{**f, 'class': 'FOD', 'source': 'AI'} for f in (perc or {}).get('fod', [])
                       if f.get('position_valid') is True] if ai_valid else []
@@ -419,7 +438,7 @@ class HttpBridge(Node):
         return 200, {
             'api_version': dapi.API_VERSION, 'timestamp': dapi.iso_utc(time.time()),
             'frame': dapi.FRAME, 'units': {'length': 'm', 'angle': 'deg'},
-            'drone': drone,
+            'drone': drone, 'autoland': self.autoland.status(),
             'landing_pad': {'id': pad.get('id', 'pad_1'), 'x': pad['x'], 'y': pad['y'], 'z': pad.get('z', 0.0),
                             'yaw': 0.0, 'size_m': pad.get('size_m', self.pad_size),
                             'perceived': lp if (lp and lp.get('detected')) else None},
@@ -436,7 +455,8 @@ class HttpBridge(Node):
             'scenario': (gt or {}).get('scenario'),
             'decision': None if dec is None else {k: dec.get(k) for k in ('decision', 'label_ko', 'reasons',
                                                                           'source')},
-            'camera': {'camera_stream_url': self.base_url(host) + '/camera',
+            'camera': {'fresh': self.streams['camera_down'].age() is not None and self.streams['camera_down'].age() < 1.,
+                       'camera_stream_url': self.base_url(host) + '/camera',
                        'mount': {'parent': 'base_link', 'xyz_m': self.cam_xyz,
                                  'rpy_deg': [round(math.degrees(a), 3) for a in self.cam_rpy]},
                        'hfov_deg': self._hfov_deg()},
@@ -453,7 +473,11 @@ class HttpBridge(Node):
             out.update(extra)
             return 200, out
 
+        if not self.commands_enabled:
+            return resp(False, 'COMMANDS_DISABLED', 'Backend commands disabled by configuration')
         if isinstance(body, dict) and body.get('command') == 'start_autoland':
+            if self.source == 'real' and not self.real_status()['real_ready']:
+                return resp(False, 'NOT_READY', 'REAL hardware/config not ready', readiness=self.real_status())
             with self.lock:
                 if self.pub_cmd.get_subscription_count() == 0 or not self._fresh():
                     return resp(False, 'NOT_READY', 'Commander/telemetry unavailable')
@@ -496,6 +520,8 @@ class HttpBridge(Node):
                     message, state=ack.get('state'))
 
     def api_scenario(self, body, host=None):
+        if self.source == 'real':
+            return 400, {'ok': False, 'reason': 'Scenarios are simulation-only'}
         if not isinstance(body, dict) or not body.get('op'):
             return 400, {'ok': False, 'reason': 'body must be {"op": ...}'}
         if body.get('op') in ('apply', 'spawn', 'move', 'remove', 'clear'):

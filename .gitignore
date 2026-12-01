@@ -10,3 +10,9 @@ __pycache__/
 .venv/
 .venv311/
 ai_test/
+/gazebo/sim.env
+/gazebo/logs/
+/deploy/jetson/env.sh
+/deploy/jetson/real_camera.yaml
+/deploy/jetson/.runtime/
+/deploy/jetson/.venv/
