@@ -51,6 +51,7 @@ vertiport_telemetry_bridge:
 
 vertiport_http_bridge:
   ros__parameters:
+    gazebo_safety_source: ground_truth  # Gazebo hazards: scenario GT; REAL always AI
     http_host: 0.0.0.0
     http_port: 8080
     public_base_url: ""          # 비우면 요청 Host 헤더로 camera_stream_url 생성. 예: "http://192.168.0.10:8080"
@@ -81,3 +82,9 @@ vertiport_mock_judge:
     person_radius_m: 5.0
     vehicle_radius_m: 8.0
     fod_margin_m: 0.5
+
+vertiport_perception_yolo:
+  ros__parameters:
+    rate_hz: 5.0
+    real_camera_calibrated: false  # REAL: set true only after measured FLU/link/optical calibration
+    # Models: VERTIPORT_PAD_MODEL_PATH / VERTIPORT_FOD_MODEL_PATH (no fallback)

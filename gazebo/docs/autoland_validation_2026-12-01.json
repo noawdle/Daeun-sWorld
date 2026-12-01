@@ -1,0 +1,478 @@
+{
+  "validated_at_kst": "2026-12-01T15:38:51.527440+09:00",
+  "branch": "feature/dashboard-safety-integration",
+  "environment": "Actual Gazebo Harmonic / PX4 SITL X500 / ROS2 Humble / Python 3.10 YOLO / Streamlit 8501",
+  "models": {
+    "fod": {
+      "exists": true,
+      "names": {
+        "0": "FOD"
+      }
+    },
+    "pad": {
+      "exists": true,
+      "names": {
+        "0": "landing_pad"
+      }
+    }
+  },
+  "safety_sources": {
+    "GAZEBO": "Scenario Ground Truth hazards + mandatory AI pad/model/geometry",
+    "REAL": "AI FOD + AI pad; hardware not connected"
+  },
+  "scenario_results": [
+    {
+      "scenario": "S1_person",
+      "test": null,
+      "state": "HOLD",
+      "reason": "Person detected inside landing zone",
+      "pad_confidence": 0.9334188103675842,
+      "z_at_hold": null,
+      "z_after_1s": null
+    },
+    {
+      "scenario": "S2_vehicle",
+      "test": null,
+      "state": "HOLD",
+      "reason": "Vehicle detected inside landing zone",
+      "pad_confidence": 0.9416841268539429,
+      "z_at_hold": null,
+      "z_after_1s": null
+    },
+    {
+      "scenario": "S3_fod",
+      "test": null,
+      "state": "HOLD",
+      "reason": "FOD detected inside landing zone",
+      "pad_confidence": 0.940109133720398,
+      "z_at_hold": null,
+      "z_after_1s": null
+    },
+    {
+      "scenario": "S5_mixed",
+      "test": null,
+      "state": "HOLD",
+      "reason": "FOD detected inside landing zone; Person detected inside landing zone; Vehicle detected inside landing zone",
+      "pad_confidence": 0.9379706978797913,
+      "z_at_hold": null,
+      "z_after_1s": null
+    },
+    {
+      "scenario": null,
+      "test": "descent_fod",
+      "state": "HOLD",
+      "reason": "Scenario changing or unavailable",
+      "pad_confidence": null,
+      "z_at_hold": 4.228,
+      "z_after_1s": 4.23
+    }
+  ],
+  "no_pad": {
+    "state": "HOLD",
+    "reason": "Landing pad search timeout"
+  },
+  "cancel": "ABORTED",
+  "clear_trace": [
+    {
+      "state": "REQUESTED",
+      "reason": "Autoland requested",
+      "altitude": 3.987,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.9374653697013855,
+      "pad": {
+        "x": -0.06642925205070443,
+        "y": -0.05881882239256493,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "ALIGN_PAD",
+      "reason": "Approaching detected pad",
+      "altitude": 3.985,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.9362086057662964,
+      "pad": {
+        "x": -0.07015172983355504,
+        "y": -0.0642513395012485,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 3.977,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.9372851848602295,
+      "pad": {
+        "x": -0.0813555140496645,
+        "y": -0.06744783220365565,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 3.868,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.9363444447517395,
+      "pad": {
+        "x": -0.06011675766941589,
+        "y": -0.04674274798308386,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 3.688,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.9302970767021179,
+      "pad": {
+        "x": -0.037906260992243826,
+        "y": -0.024130453321149926,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 3.481,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.926917314529419,
+      "pad": {
+        "x": -0.05364778631719817,
+        "y": 0.02529054226136597,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 3.249,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.9297842979431152,
+      "pad": {
+        "x": -0.03599949589763311,
+        "y": 0.008005199950203275,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 3.014,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.9460577368736267,
+      "pad": {
+        "x": -0.03993505067365939,
+        "y": 0.013498091848194407,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 2.783,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.946092963218689,
+      "pad": {
+        "x": -0.05119482147300492,
+        "y": 0.0040251469528152645,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 2.552,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.9369794130325317,
+      "pad": {
+        "x": -0.04670946180533986,
+        "y": 0.014875941356369923,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 2.285,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.9336985945701599,
+      "pad": {
+        "x": -0.06075155207130153,
+        "y": 0.008112286698428575,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 2.035,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.9383323788642883,
+      "pad": {
+        "x": -0.12005467171475892,
+        "y": -0.003917932376200549,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 1.783,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.9382054805755615,
+      "pad": {
+        "x": -0.034436341679118465,
+        "y": 0.00294823822492446,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 1.534,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.9570867419242859,
+      "pad": {
+        "x": -0.03825133055280523,
+        "y": -0.042008840603601896,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 1.285,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.9475734233856201,
+      "pad": {
+        "x": -0.036210666375131574,
+        "y": -0.014644477778895916,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 1.041,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.8950911164283752,
+      "pad": {
+        "x": 0.12468436150644782,
+        "y": -0.6822017028586406,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 0.798,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.9134026765823364,
+      "pad": {
+        "x": 0.0997916937473215,
+        "y": -0.6358823652067216,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 0.546,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.8411573171615601,
+      "pad": {
+        "x": 0.03169713041848583,
+        "y": -0.5088098858755062,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 0.344,
+      "px4": "OFFBOARD",
+      "pad_conf": 0.8997020721435547,
+      "pad": {
+        "x": -0.03522062288958369,
+        "y": -0.3818605766108054,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 0.234,
+      "px4": "AUTO_LAND",
+      "pad_conf": 0.8791829347610474,
+      "pad": {
+        "x": -0.02467118309658918,
+        "y": -0.2761965840674135,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": 0.001,
+      "px4": "AUTO_LAND",
+      "pad_conf": 0.8820368647575378,
+      "pad": {
+        "x": -0.03506515328375453,
+        "y": -0.20080818042813062,
+        "z": 0.0
+      }
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": -0.044,
+      "px4": "AUTO_LAND",
+      "pad_conf": null,
+      "pad": null
+    },
+    {
+      "state": "DESCEND",
+      "reason": "Controlled descent; continuous safety monitoring",
+      "altitude": -0.023,
+      "px4": "AUTO_LAND",
+      "pad_conf": null,
+      "pad": null
+    },
+    {
+      "state": "TOUCHDOWN",
+      "reason": "PX4 land detector confirmed",
+      "altitude": -0.01,
+      "px4": "AUTO_LAND",
+      "pad_conf": null,
+      "pad": null
+    }
+  ],
+  "final_telemetry": {
+    "telemetry_id": "sample-105637921",
+    "timestamp": "2026-12-01T06:38:51.497Z",
+    "frame": "GAZEBO_WORLD_ENU",
+    "id": "X500-01",
+    "x": -0.084,
+    "y": -0.056,
+    "z": 0.181,
+    "altitude_m": -0.059,
+    "roll": -0.01,
+    "pitch": 0.03,
+    "yaw": 14.72,
+    "attitude_convention": "ENU_FLU_RZYX_DEG",
+    "speed": 0.01,
+    "battery": 100.0,
+    "voltage": 16.2,
+    "flight_mode": "IDLE",
+    "armed": false,
+    "emergency": false,
+    "latitude": 35.8888996,
+    "longitude": 128.6102996,
+    "gps": "3D_FIX",
+    "satellites": 10,
+    "mavlink": "CONNECTED",
+    "camera_stream_url": "http://localhost:8080/camera",
+    "ext": {
+      "valid": true,
+      "connected": true,
+      "source": "sim",
+      "orientation_q": {
+        "x": -0.0001,
+        "y": 0.00022,
+        "z": 0.12811,
+        "w": 0.99176
+      },
+      "velocity_mps": {
+        "x": 0.008,
+        "y": -0.002,
+        "z": -0.002
+      },
+      "ground_speed_mps": 0.01,
+      "target": null,
+      "px4_mode": "OFFBOARD",
+      "landed": true,
+      "commander": {
+        "phase": null,
+        "paused": null,
+        "message": "disarmed"
+      },
+      "last_command": {
+        "command_id": "auto-700427",
+        "command": "LAND",
+        "accepted": true,
+        "reason": "land at (-0.07, -0.06)",
+        "x": -0.06642925205070443,
+        "y": -0.05881882239256493
+      },
+      "t_sim": 1796107130.2264,
+      "gps_fix_type": 3,
+      "z_bottom": -0.059,
+      "vehicle_origin_z_offset_m": 0.24,
+      "altitude_amsl_m": 50.21,
+      "battery_warning": 0
+    }
+  },
+  "final_autoland": "TOUCHDOWN",
+  "health": {
+    "api_version": "1",
+    "status": "ok",
+    "simulation_ready": true,
+    "timestamp": "2026-12-01T06:38:51.519Z",
+    "components": {
+      "telemetry": {
+        "ok": true,
+        "age_s": 0.018
+      },
+      "px4": {
+        "ok": true,
+        "armed": false,
+        "mode": "OFFBOARD"
+      },
+      "commander": {
+        "ok": true,
+        "state": "IDLE"
+      },
+      "gazebo_world": {
+        "ok": true,
+        "scenario": "S0_clear"
+      },
+      "camera": {
+        "ok": true,
+        "stamp": 1411.3,
+        "frame_id": "camera_link",
+        "width": 1280,
+        "height": 960,
+        "encoding": "rgb8",
+        "fps": 25.6,
+        "age_s": 0.004
+      },
+      "perception": {
+        "ok": true,
+        "age_s": 0.231
+      },
+      "decision": {
+        "ok": false,
+        "age_s": null
+      }
+    }
+  },
+  "dashboard_health": "ok",
+  "automated_tests": {
+    "backend_pytest": 78,
+    "dashboard_unittest": 10,
+    "http_fake_ros": "PASS",
+    "e2e_fake_ros": "PASS",
+    "compileall": "PASS",
+    "git_diff_check": "PASS"
+  },
+  "limitations": [
+    "REAL aircraft/camera calibration and flight tests not performed",
+    "Pad model may lose detection at unvalidated yaw/partial views; system HOLDs",
+    "Gazebo low-altitude FOD AI false positive observed: configured GT is hazard authority, AI FOD remains diagnostic",
+    "2D/3D share tested projected object state; real hardware FOD markers not yet verified",
+    "Final contact uses measured pad track for at most 2 seconds with continuous fresh FOD/camera/telemetry checks"
+  ]
+}

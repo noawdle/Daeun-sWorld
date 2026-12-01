@@ -133,6 +133,20 @@ class GazeboBridgeClient:
     def telemetry(self):
         return self._request("/api/telemetry")
 
+    def scene(self):
+        return self._request("/api/scene")
+
+    def autoland(self):
+        return self._request('/api/autoland')
+
+    def start_autoland(self):
+        return self._command('start_autoland', {})
+
+    def apply_scenario(self, name):
+        if not self.enable_commands:
+            raise BridgeError("COMMANDS_DISABLED", "Bridge 명령 전송이 비활성화되어 있습니다.")
+        return self._request("/api/scenario", {"op": "apply", "name": name})
+
     def _command(self, command, parameters):
         if not self.enable_commands:
             raise BridgeError("COMMANDS_DISABLED", "Bridge 명령 전송이 비활성화되어 있습니다.")
@@ -161,9 +175,8 @@ class GazeboBridgeClient:
         return self._command("hover", {})
 
     def request_landing(self, *, safety, telemetry_id):
-        if not self.mock:
-            raise BridgeError("CAMERA_UNVERIFIED", "Bridge 하향 영상과 안전 판단을 연결한 후 착륙 요청을 활성화할 수 있습니다.")
-        if safety != "SAFE" or not isinstance(telemetry_id, str) or not telemetry_id.strip():
+        allowed = ("LAND_OK", "SAFE") if self.mock else ("LAND_OK",)
+        if safety not in allowed or not isinstance(telemetry_id, str) or not telemetry_id.strip():
             raise BridgeError("LANDING_BLOCKED", "최신 SAFE 판단과 텔레메트리 확인이 필요합니다.")
         return self._command("request_landing", {"telemetry_id": telemetry_id})
 
@@ -182,6 +195,14 @@ class GazeboBridgeClient:
                 "battery": 70.0, "flight_mode": "HOLD", "armed": True, "emergency": False,
                 "camera_stream_url": None,
             }
+        if path == '/api/autoland':
+            return {'state': 'IDLE', 'active': False, 'start_ready': False,
+                    'reason': 'Mock has no AI autoland backend', 'perception': {}}
+        if path == "/api/scene":
+            return {"frame": BRIDGE_FRAME, "objects": [], "objects_valid": False,
+                    "safety": {"decision": "HOLD", "reason": "Mock ground truth unavailable"}}
+        if path == "/api/scenario":
+            return {"ok": False, "reason": "Mock Bridge has no Gazebo scenario"}
         self.commands.append(payload)
         return {"request_id": payload["request_id"], "accepted": True,
                 "command_id": f'mock-{payload["request_id"]}', "code": "ACCEPTED", "message": "Mock 승인"}

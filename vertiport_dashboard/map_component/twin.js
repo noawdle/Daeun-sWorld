@@ -178,6 +178,37 @@ export function mountTwin(container, toolbar, onPick, onFailure) {
     line.visible = points.length > 1;
   }
 
+  const objectGroup = new THREE.Group();
+  scene.add(objectGroup);
+  let objectSignature = "";
+  function updateObjects(objects) {
+    const signature = JSON.stringify(objects);
+    if (signature === objectSignature) return;
+    objectSignature = signature;
+    objectGroup.traverse(o => {
+      o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose();
+    });
+    objectGroup.clear();
+    for (const obj of objects) {
+      if (obj.class === "landing_pad") continue; // existing PAD geometry
+      const group = new THREE.Group();
+      const color = {FOD: 0xffbd45, person: 0xff7caf, vehicle: 0xbd9dff}[obj.class];
+      const material = new THREE.MeshStandardMaterial({color});
+      const dims = obj.class === "person" ? [.35, 1.2, .35] : obj.class === "vehicle" ? [1.8, .7, .9] : [.25, .18, .25];
+      const body = new THREE.Mesh(new THREE.BoxGeometry(...dims), material);
+      body.position.y = dims[1] / 2;
+      group.add(body);
+      if (obj.class === "person") {
+        const head = new THREE.Mesh(new THREE.SphereGeometry(.22, 12, 8), material);
+        head.position.y = 1.45; group.add(head);
+      }
+      const tag = label(obj.class, "#ffffff", 1.6);
+      tag.position.y = obj.class === "person" ? 1.95 : dims[1] + .4;
+      group.add(tag);
+      group.position.copy(toThree([obj.x, obj.y, obj.z]));
+      objectGroup.add(group);
+    }
+  }
   const destination = new THREE.Vector3();
   const from = new THREE.Vector3();
   const nextRotation = new THREE.Quaternion();
@@ -187,6 +218,7 @@ export function mountTwin(container, toolbar, onPick, onFailure) {
   let trajectory = [];
   function applyData(data) {
     current = data;
+    updateObjects(data.twin?.objects || []);
     observed.material.color.setHex(data.twin?.mode === "GAZEBO" ? 0x65d8c6 : 0x72b5ff);
     const key = `${data.twin?.mode}/${data.twin?.source}`;
     const changedSource = source !== key;

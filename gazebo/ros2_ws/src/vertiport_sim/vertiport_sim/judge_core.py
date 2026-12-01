@@ -46,3 +46,48 @@ def evaluate(objects: List[dict], pad: dict, rules: Optional[Dict] = None) -> di
         if SEVERITY[rs['decision']] > SEVERITY[decision]:
             decision = rs['decision']
     return {'decision': decision, 'label_ko': LABEL_KO[decision], 'reasons': reasons}
+
+
+def landing_gate(gt, telemetry, *, gt_age, telemetry_age, now, telemetry_max_age=1.0):
+    """Fail-closed simulation landing permission; reuse the established zone rules.
+
+    Receipt age AND producer timestamp must be fresh. Real telemetry never gains
+    permission from simulation ground truth. No AI permission adapter exists yet.
+    """
+    def result(state, reason, reasons=None):
+        return {'decision': state, 'reason': reason, 'reasons': reasons or [],
+                'label_ko': LABEL_KO[state], 'source': 'SIM_GROUND_TRUTH', 't': now}
+
+    def fresh(age, stamp, limit):
+        return (type(age) in (int, float) and math.isfinite(age) and 0 <= age <= limit
+                and type(stamp) in (int, float) and math.isfinite(stamp)
+                and -0.5 <= now - stamp <= limit)
+
+    if not isinstance(telemetry, dict) or not fresh(
+            telemetry_age, telemetry.get('t_sample'), telemetry_max_age):
+        return result(HOLD, 'Telemetry stale')
+    if not telemetry.get('connected') or not telemetry.get('valid'):
+        return result(HOLD, 'Telemetry unavailable')
+    if telemetry.get('source') != 'sim':
+        return result(HOLD, 'Perception unavailable')
+    if not isinstance(gt, dict) or not fresh(gt_age, gt.get('t'), 2.0):
+        return result(HOLD, 'Judgment data unavailable or stale')
+    if gt.get('world_ready') is not True or gt.get('scene_valid') is not True:
+        return result(HOLD, 'Scenario changing or unavailable')
+    pad, objects = gt.get('pad'), gt.get('objects')
+    def finite(v):
+        return type(v) in (int, float) and math.isfinite(v)
+    if (not isinstance(pad, dict) or not all(finite(pad.get(k)) for k in ('x', 'y', 'size_m'))
+            or pad['size_m'] <= 0):
+        return result(HOLD, 'Landing pad unavailable')
+    if (gt.get('frame') not in ('ENU', 'GAZEBO_WORLD_ENU') or not isinstance(objects, list)
+            or any(not isinstance(o, dict) or o.get('type') not in ('person', 'vehicle', 'fod')
+                   or not all(finite(o.get(k)) for k in ('x', 'y')) for o in objects)):
+        return result(HOLD, 'Judgment data invalid')
+    judged = evaluate(objects, pad)
+    if judged['reasons']:
+        labels = {'person': 'Person', 'vehicle': 'Vehicle', 'fod': 'FOD'}
+        reasons = [{**r, 'decision': NO_LAND} for r in judged['reasons']]
+        return result(NO_LAND, '; '.join(dict.fromkeys(
+            f"{labels[r['type']]} detected inside landing zone" for r in reasons)), reasons)
+    return result(LAND_OK, 'Landing zone clear')

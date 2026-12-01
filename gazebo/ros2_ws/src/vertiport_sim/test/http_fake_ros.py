@@ -76,6 +76,11 @@ def main():
     threading.Thread(target=pump, daemon=True).start()
     try:
         run_checks()
+        stop.set()
+        time.sleep(1.2)
+        r = cmd('request_landing', telemetry_id=req('GET', '/api/telemetry')[1]['telemetry_id'])
+        assert not r['accepted'] and r['code'] == 'REJECTED_SAFETY', r
+        print('  OK  stopped telemetry producer: direct HTTP landing rejected')
     finally:
         stop.set()
         del keep
@@ -148,6 +153,20 @@ def run_checks():
 
     r = cmd('request_landing', telemetry_id='sample-does-not-exist')
     assert r['code'] == 'UNKNOWN_TELEMETRY'
+    for name, count in [('S1_person', 1), ('S2_vehicle', 1), ('S3_fod', 1), ('S5_mixed', 3)]:
+        req('POST', '/api/scenario', {'op': 'apply', 'name': name})
+        wait_for(lambda: req('GET', '/api/scene')[1]['scenario'] == name, 5, name)
+        scene = req('GET', '/api/scene')[1]
+        assert len(scene['objects']) == count, scene
+        assert scene['safety']['decision'] == 'NO_LAND', scene['safety']
+        for command in ('request_landing', 'LAND', 'RESUME'):
+            denied = cmd(command, telemetry_id=req('GET', '/api/telemetry')[1]['telemetry_id'])
+            assert not denied['accepted'] and denied['code'] == 'REJECTED_SAFETY', denied
+        assert state() == 'HOVER', 'unsafe commands must not change flight state'
+        ok(f'{name}: objects={count}, NO_LAND, direct HTTP landing/native LAND/RESUME rejected')
+    req('POST', '/api/scenario', {'op': 'apply', 'name': 'S0_clear'})
+    wait_for(lambda: req('GET', '/api/scene')[1]['safety']['decision'] == 'LAND_OK', 5, 'clear gate')
+    assert req('GET', '/api/scene')[1]['objects'] == []
     tid = req('GET', '/api/telemetry')[1]['telemetry_id']
     r = cmd('request_landing', telemetry_id=tid)
     assert r['accepted'], r

@@ -23,6 +23,7 @@ import math
 import os
 import threading
 import time
+from uuid import uuid4
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Optional
 from urllib.parse import urlparse
@@ -36,6 +37,9 @@ from std_msgs.msg import String
 
 from . import dashboard_api as dapi
 from . import frames
+from .judge_core import landing_gate
+from .autoland_core import AutolandCore, ai_safety, perception_ready, start_ready
+from . import camera_geometry
 
 try:
     from PIL import Image as PILImage
@@ -163,14 +167,23 @@ class HttpBridge(Node):
         quality = int(p('jpeg_quality', 80).value)
         self.www = p('www_dir', os.path.join(get_package_share_directory('vertiport_sim'), 'www')).value
 
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
+        self.gazebo_safety_source = p('gazebo_safety_source', 'ground_truth').value
+        self.autoland = AutolandCore(
+            search_timeout=float(p('autoland_search_timeout_s', 8.0).value),
+            mission_timeout=float(p('autoland_mission_timeout_s', 90.0).value),
+            max_pad_distance=float(p('autoland_max_pad_distance_m', 8.0).value),
+            sim_fod_from_ground_truth=self.gazebo_safety_source == 'ground_truth')
+        self.auto_pending = None
         self.tel, self.gt, self.perc, self.dec = Latest(), Latest(), Latest(), Latest()
+        self.scenario_pending_request = None
         self.tlog = dapi.TelemetryLog()
         self.cam_info: Optional[CameraInfo] = None
         self.streams = {'camera_down': FrameStore(max_w, quality), 'perception': FrameStore(max_w, quality)}
         self.waiters = {}          # command_id → [Event, ack]
         self._cmd_n = int(time.time()) % 100000 * 100
 
+        self.pub_permit = self.create_publisher(String, '/vertiport/landing_permit', 10)
         self.pub_cmd = self.create_publisher(String, '/vertiport/command', 10)
         self.pub_scn = self.create_publisher(String, '/vertiport/scenario_cmd', 10)
         sub = self.create_subscription
@@ -182,6 +195,8 @@ class HttpBridge(Node):
         sub(Image, cam_topic, self.streams['camera_down'].update, qos_profile_sensor_data)
         sub(Image, perc_img_topic, self.streams['perception'].update, qos_profile_sensor_data)
         sub(CameraInfo, info_topic, self._on_info, qos_profile_sensor_data)
+
+        self.create_timer(0.1, self._autoland_tick)
 
         self.httpd = ThreadingHTTPServer((self.host, self.port), _make_handler(self))
         self.httpd.daemon_threads = True
@@ -215,6 +230,11 @@ class HttpBridge(Node):
         except json.JSONDecodeError:
             return
         with self.lock:
+            if self.auto_pending and ack.get('command_id') == self.auto_pending[0]:
+                self.auto_pending = None
+                if not ack.get('accepted'):
+                    action = self.autoland.stop('Commander rejected: ' + str(ack.get('reason')))
+                    self._publish_auto(action)
             w = self.waiters.get(ack.get('command_id'))
         if w:
             w[1] = ack
@@ -231,6 +251,56 @@ class HttpBridge(Node):
         return age is not None and age < self.stale_s
 
     # ------------------------------------------------------------ API
+    def api_autoland(self, host=None):
+        with self.lock:
+            p = self.perc.data or {}
+            return 200, {**self.autoland.status(), 'perception': p,
+                         'safety': self.autoland_safety(),
+                         'terminal_pad_track': self.autoland.terminal_track_valid(self.tel.data, time.time()),
+                         'hazard_source': self.gazebo_safety_source if (self.tel.data or {}).get('source') == 'sim' else 'AI',
+                         'start_ready': self._fresh() and start_ready(self.tel.data, time.time())
+                                        and not self.autoland.active}
+
+    def autoland_safety(self):
+        base = self.safety_decision()
+        gt_fod = (self.tel.data or {}).get('source') == 'sim' and self.gazebo_safety_source == 'ground_truth'
+        tracked = self.autoland.terminal_track_valid(self.tel.data, time.time())
+        ai = ai_safety(self.perc.data, time.time(), check_fod=not gt_fod, allow_tracked_pad=tracked)
+        if gt_fod:
+            ai['source'] = 'SIM_GROUND_TRUTH + AI_PAD'
+            if ai['decision'] == 'LAND_OK':
+                ai['reason'] = 'Scenario hazard zone clear; AI pad position confirmed'
+        return base if base['decision'] != 'LAND_OK' else ai
+
+    def _publish_auto(self, action):
+        if action['command'] == 'LAND' and self.autoland_safety()['decision'] != 'LAND_OK':
+            action = self.autoland.stop('Final HTTP Bridge Safety Gate blocked LAND')
+        self._cmd_n += 1
+        cid = f'auto-{self._cmd_n}'
+        self.auto_pending = (cid, time.monotonic()) if action['command'] != 'HOLD' else None
+        self.pub_cmd.publish(String(data=json.dumps({**action, 'command_id': cid, 'source': 'autoland'})))
+
+    def _autoland_tick(self):
+        with self.lock:
+            # A short lease is rechecked in Commander before every descent step and PX4 LAND.
+            safety = self.autoland_safety() if self.autoland.active or self.autoland.land_sent else self.safety_decision()
+            if self.autoland.state in ('HOLD', 'ABORTED') and self.autoland.land_sent:
+                safety = {'decision': 'HOLD', 'reason': self.autoland.reason}
+            permit = {**safety, 't': time.time()}
+            self.pub_permit.publish(String(data=json.dumps(permit)))
+            if self.auto_pending and safety['decision'] != 'LAND_OK' and self.autoland.state in ('APPROACH_PAD', 'ALIGN_PAD', 'DESCEND'):
+                self.auto_pending = None
+                self._publish_auto(self.autoland.stop(safety['reason']))
+                return
+            if self.auto_pending:
+                if time.monotonic() - self.auto_pending[1] > self.cmd_timeout:
+                    self.auto_pending = None
+                    self._publish_auto(self.autoland.stop('Commander acknowledgement timeout'))
+                return
+            action = self.autoland.tick(self.tel.data, self.perc.data, self.autoland_safety(), time.time())
+            if action:
+                self._publish_auto(action)
+
     def api_health(self, host=None):
         tel = self.tel.data
         cam = self.streams['camera_down']
@@ -293,7 +363,7 @@ class HttpBridge(Node):
                                                                                for a in self.cam_rpy],
                                            'q_xyzw': frames.quat_xyzw(q)},
                    'camera_link_to_optical_q_xyzw': frames.quat_xyzw(frames.Q_CAMLINK_FROM_OPTICAL_WXYZ),
-                   'R_base_from_optical': [list(r) for r in frames.R_BODY_FLU_FROM_CAM_OPTICAL],
+                   'R_base_from_optical': [list(r) for r in camera_geometry.mount_rotation(self.cam_rpy)],
                    'image_orientation': 'image up = vehicle nose (forward), image right = vehicle right'},
             'intrinsics': None,
         }
@@ -312,12 +382,40 @@ class HttpBridge(Node):
             return None
         return round(math.degrees(2 * math.atan(ci.width / 2 / ci.k[0])), 2)
 
+    def safety_decision(self):
+        gt = self.gt.data
+        pending = self.scenario_pending_request
+        # Do not release a request until a post-request, completed GT arrives.
+        if pending is not None:
+            if (gt and gt.get('completed_request_id') == pending and gt.get('scene_valid') is True):
+                self.scenario_pending_request = None
+            else:
+                return {'decision': 'HOLD', 'reason': 'Scenario changing or unavailable',
+                        'source': 'SIM_GROUND_TRUTH', 'reasons': []}
+        if (self.tel.data or {}).get('source') == 'real':
+            tel = self.tel.data
+            from .autoland_core import fresh
+            if (not self._fresh() or not fresh(tel.get('t_sample'), time.time())
+                    or not tel.get('connected') or not tel.get('valid')):
+                return {'decision': 'HOLD', 'reason': 'REAL telemetry unavailable', 'source': 'AI'}
+            return ai_safety(self.perc.data, time.time(),
+                             allow_tracked_pad=self.autoland.terminal_track_valid(tel, time.time()))
+        return landing_gate(gt, self.tel.data, gt_age=self.gt.age(),
+                            telemetry_age=self.tel.age(), now=time.time(),
+                            telemetry_max_age=self.stale_s)
+
     def api_scene(self, host=None):
         gt, perc, dec = self.gt.data, self.perc.data, self.dec.data
         _, drone = self.api_telemetry(host)
         pad = (gt or {}).get('pad') or {'id': 'pad_1', 'x': self.pad_xy[0], 'y': self.pad_xy[1], 'z': self.pad_z,
                                         'size_m': self.pad_size}
         lp = (perc or {}).get('landing_pad')
+        real = (self.tel.data or {}).get('source') == 'real'
+        ai_valid = perception_ready(perc, time.time()) and self.perc.age() < 1.0
+        ai_objects = [{**f, 'class': 'FOD', 'source': 'AI'} for f in (perc or {}).get('fod', [])
+                      if f.get('position_valid') is True] if ai_valid else []
+        if ai_valid and lp and lp.get('position_valid') is True:
+            ai_objects.append({**lp, **lp['position_m'], 'class': 'landing_pad', 'source': 'AI'})
         return 200, {
             'api_version': dapi.API_VERSION, 'timestamp': dapi.iso_utc(time.time()),
             'frame': dapi.FRAME, 'units': {'length': 'm', 'angle': 'deg'},
@@ -329,6 +427,12 @@ class HttpBridge(Node):
             'scenario_objects': [{'id': o['id'], 'type': o['type'], 'x': o['x'], 'y': o['y'], 'z': o.get('z', 0.0),
                                   'yaw': round(math.degrees(o.get('yaw', 0.0)), 2), 'source': 'scenario'}
                                  for o in (gt or {}).get('objects', [])],
+            'objects': ai_objects + ([] if real else [{ 'id': o['id'], 'class': 'FOD' if o['type'] == 'fod' else o['type'],
+                          'x': o['x'], 'y': o['y'], 'z': o.get('z', 0.0),
+                          'confidence': None, 'source': 'SIM_GROUND_TRUTH'}
+                        for o in (gt or {}).get('objects', [])]),
+            'objects_valid': ai_valid if real else bool(gt and gt.get('scene_valid') is True and self.gt.age() < 2.0),
+            'safety': self.safety_decision(),
             'scenario': (gt or {}).get('scenario'),
             'decision': None if dec is None else {k: dec.get(k) for k in ('decision', 'label_ko', 'reasons',
                                                                           'source')},
@@ -349,14 +453,32 @@ class HttpBridge(Node):
             out.update(extra)
             return 200, out
 
+        if isinstance(body, dict) and body.get('command') == 'start_autoland':
+            with self.lock:
+                if self.pub_cmd.get_subscription_count() == 0 or not self._fresh():
+                    return resp(False, 'NOT_READY', 'Commander/telemetry unavailable')
+                if not self.autoland.start(self.tel.data, time.time()):
+                    return resp(False, 'REJECTED_STATE', 'Fresh armed hover required; mission must not be active')
+            return resp(True, 'ACCEPTED', 'Autoland requested; safety inspection pending')
         try:
             native, desc = dapi.translate_command(body, self.local, self.tlog, time.time(),
                                                   pad_xy=self.pad_xy, landing_max_age_s=self.landing_max_age)
         except dapi.CommandError as e:
             self.get_logger().warn(f'[cmd] {rid} {body} → {e.code}: {e.message}')
             return resp(False, e.code, e.message)
+        if native['command'] in ('LAND', 'RESUME'):
+            safety = self.safety_decision()
+            if safety['decision'] != 'LAND_OK':
+                return resp(False, 'REJECTED_SAFETY', safety['reason'], safety=safety)
         if self.pub_cmd.get_subscription_count() == 0:
             return resp(False, 'COMMANDER_UNAVAILABLE', 'commander node is not running')
+        with self.lock:
+            if self.autoland.active and native['command'] in ('LAND', 'RESUME'):
+                return resp(False, 'AUTOLAND_ACTIVE', 'Autoland already controls landing')
+            if self.autoland.active or self.autoland.state == 'HOLD':
+                self.autoland.stop('Operator command: ' + native['command'], aborted=True)
+                self.auto_pending = None
+                self.autoland.land_sent = False
         native.update({'command_id': cid, 'request_id': rid, 'source': 'dashboard'})
         ev = threading.Event()
         with self.lock:
@@ -376,6 +498,9 @@ class HttpBridge(Node):
     def api_scenario(self, body, host=None):
         if not isinstance(body, dict) or not body.get('op'):
             return 400, {'ok': False, 'reason': 'body must be {"op": ...}'}
+        if body.get('op') in ('apply', 'spawn', 'move', 'remove', 'clear'):
+            self.scenario_pending_request = uuid4().hex
+            body = {**body, '_bridge_request_id': self.scenario_pending_request}
         self.pub_scn.publish(String(data=json.dumps(body)))
         return 202, {'ok': True, 'forwarded': body}
 
@@ -383,7 +508,8 @@ class HttpBridge(Node):
 def _make_handler(bridge: HttpBridge):
     GET = {'/api/health': bridge.api_health, '/api/telemetry': bridge.api_telemetry,
            '/api/perception': bridge.api_perception, '/api/scene': bridge.api_scene,
-           '/api/camera': bridge.api_camera, '/api/frames': bridge.api_frames}
+           '/api/camera': bridge.api_camera, '/api/frames': bridge.api_frames,
+           '/api/autoland': bridge.api_autoland}
     POST = {'/api/command': bridge.api_command, '/api/scenario': bridge.api_scenario}
     STREAMS = {'/camera': 'camera_down', '/stream/camera_down.mjpg': 'camera_down',
                '/stream/perception.mjpg': 'perception'}

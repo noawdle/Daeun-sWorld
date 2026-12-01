@@ -1,0 +1,10 @@
+# EXAMPLE ONLY. Confirm actual frame axes/signs, intrinsics, distortion and mounting before enabling.
+# FLU body -> camera_link Rz(yaw) Ry(pitch) Rx(roll), radians.
+# Under this convention +pi/4 points optical axis forward/down; this is NOT measured calibration.
+/**:
+  ros__parameters:
+    camera_mount_xyz: [0.0, 0.0, -0.14]
+    camera_mount_rpy: [0.0, 0.7853981633974483, 0.0]
+vertiport_perception_yolo:
+  ros__parameters:
+    real_camera_calibrated: false

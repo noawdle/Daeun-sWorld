@@ -20,6 +20,7 @@ from std_msgs.msg import String
 from px4_msgs.msg import OffboardControlMode, TrajectorySetpoint, VehicleCommand
 
 from . import frames
+from .autoland_core import fresh
 from .commander_core import (DEFAULTS, REQ_ARM, REQ_DISARM, REQ_LAND, REQ_OFFBOARD, CommanderCore,
                              command_name, result_code)
 from .px4_io import PX4_QOS, Px4Listener, declare_origin_param, declare_topic_params
@@ -57,6 +58,8 @@ class CommanderNode(Node):
         self.pub_ack = self.create_publisher(String, '/vertiport/command_ack', 10)
         self.create_subscription(String, '/vertiport/command', self._on_command, 10)
 
+        self.landing_permit = None
+        self.create_subscription(String, '/vertiport/landing_permit', self._on_permit, 10)
         self._id_seq = 0
         self._last_t = time.monotonic()
         self._state_div = max(1, int(round(self.rate_hz / 10.0)))
@@ -67,6 +70,16 @@ class CommanderNode(Node):
             f'Commander ready: origin_offset_enu={self.tf.offset}, pad_xy={self.core.cfg["pad_xy"]}')
 
     # ------------------------------------------------------------------ commands
+    def _on_permit(self, msg):
+        try:
+            self.landing_permit = json.loads(msg.data)
+        except (ValueError, TypeError):
+            self.landing_permit = None
+
+    def _landing_allowed(self):
+        p = self.landing_permit or {}
+        return p.get('decision') == 'LAND_OK' and fresh(p.get('t'), time.time(), 0.5)
+
     def _on_command(self, msg: String):
         try:
             cmd = json.loads(msg.data)
@@ -80,6 +93,9 @@ class CommanderNode(Node):
             cmd['command_id'] = f'cmd-{int(time.time() * 1000)}-{self._id_seq}'
         # 명령 처리 전 최신 기체 상태 반영
         self.core.observe(self.px4.vehicle_state())
+        if command_name(cmd) in ('LAND', 'RESUME') and not self._landing_allowed():
+            self._ack(cmd, False, 'Landing safety permit unavailable')
+            return
         ok, reason = self.core.handle_command(cmd, time.monotonic())
         self._ack(cmd, ok, reason)
         level = self.get_logger().info if ok else self.get_logger().warn
@@ -98,9 +114,17 @@ class CommanderNode(Node):
         dt = min(0.2, max(1e-3, now - self._last_t))
         self._last_t = now
         vs = self.px4.vehicle_state()
+        if (self.core.state in ('LANDING', 'TOUCHDOWN') and not vs.landed
+                and not self._landing_allowed()):
+            self.core.observe(vs)
+            self.core.handle_command({'command': 'HOLD'}, now)
         out = self.core.step(vs, now, dt)
 
-        if vs.connected and out.setpoint is not None:
+        # AUTO_LAND owns the trajectory once PX4 accepts final landing. Publishing
+        # our position/NaN-velocity trajectory here overwrites PX4's descend signal
+        # used by the land detector and can prevent landed from ever becoming true.
+        if (vs.connected and out.setpoint is not None
+                and not (self.core.state == 'TOUCHDOWN' and vs.auto_land)):
             self._publish_offboard(out.setpoint, out.yaw)
         for r in out.requests:
             if r == REQ_OFFBOARD:
@@ -109,7 +133,7 @@ class CommanderNode(Node):
                 self._vehicle_command(VehicleCommand.VEHICLE_CMD_COMPONENT_ARM_DISARM, 1.0)
             elif r == REQ_DISARM:
                 self._vehicle_command(VehicleCommand.VEHICLE_CMD_COMPONENT_ARM_DISARM, 0.0)
-            elif r == REQ_LAND:
+            elif r == REQ_LAND and self._landing_allowed():
                 self._vehicle_command(VehicleCommand.VEHICLE_CMD_NAV_LAND)
             self.get_logger().info(f'[px4] request {r}')
 

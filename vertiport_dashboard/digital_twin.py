@@ -58,3 +58,17 @@ def demo_attitude(mission):
     if mission.stage >= 6:
         return (0, 0, degrees(atan2(-y, -x))) if x or y else (0, 0, 0)
     return 0, 0, degrees(atan2(y - origin[1], x - origin[0]))
+
+
+def scene_view(scene, transform):
+    """One shared local object list for both renderers; no inferred positions."""
+    if not transform or scene.get("frame") != "GAZEBO_WORLD_ENU" or not scene.get("objects_valid"):
+        return []
+    objects = []
+    for obj in scene.get("objects", []):
+        if (not isinstance(obj, dict) or obj.get("position_valid") is False or obj.get("class") not in ("landing_pad", "FOD", "person", "vehicle")
+                or not all(finite_number(obj.get(k)) for k in ("x", "y", "z"))):
+            continue
+        xyz = transform.to_local(tuple(obj[k] for k in ("x", "y", "z")))
+        objects.append({**obj, **dict(zip(("x", "y", "z"), xyz))})
+    return objects

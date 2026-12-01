@@ -56,6 +56,16 @@ def _setup(context, *args, **kwargs):
                         parameters=common + [{'http_port': int(g('http_port')),
                                               'camera_topic': g('camera_topic'),
                                               'camera_info_topic': g('camera_info_topic')}]))
+    if not sim and os.getenv('VERTIPORT_JETSON_CAMERA_SOURCE'):
+        actions.append(Node(package='vertiport_sim', executable='jetson_camera',
+                            name='vertiport_jetson_camera', output='screen', parameters=common))
+    if g('perception_yolo').lower() in ('1', 'true', 'yes'):
+        if g('perception_stub').lower() in ('1', 'true', 'yes'):
+            raise ValueError('Choose YOLO or perception_stub, never both publishers')
+        actions.append(Node(package='vertiport_sim', executable='perception_yolo',
+                            name='vertiport_perception_yolo', output='screen',
+                            parameters=common + [{'source': 'sim' if sim else 'real',
+                                'camera_topic': g('camera_topic'), 'camera_info_topic': g('camera_info_topic')}]))
     if g('perception_stub').lower() in ('1', 'true', 'yes'):
         actions.append(Node(package='vertiport_sim', executable='perception_stub',
                             name='vertiport_perception_stub', output='screen', parameters=common))
@@ -80,6 +90,7 @@ def generate_launch_description():
         ('camera_info_topic', '/camera/down/camera_info', '카메라 내부 파라미터 토픽'),
         ('camera_gz_prefix', '', '카메라 gz 토픽 접두사 직접 지정 (비우면 자동 생성)'),
         ('mock_judge', 'false', 'GT 기반 모의 판단 노드 실행'),
+        ('perception_yolo', 'false', 'Actual YOLO backend; local model paths required in environment'),
         ('perception_stub', 'false', 'GT 투영 가짜 탐지로 /vertiport/perception 발행 (통합 프로그램 대체용)'),
         ('auto_mission', 'false', 'mock_judge 가 이륙→접근→착륙 자동 수행'),
         ('config', '', '파라미터 YAML 경로 (비우면 패키지 기본값)'),

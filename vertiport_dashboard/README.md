@@ -44,3 +44,59 @@ PX4 SITL·Gazebo·MAVSDK와 외부 Bridge 서버는 팀 환경에서 구축합�
 데이터 모드에서 **GAZEBO**를 선택하면 HTTP Bridge의 준비 상태와 최신 텔레메트리를 조회합니다. 기본 주소는 `http://127.0.0.1:8765`이며 `VERTIPORT_BRIDGE_URL`로 변경합니다. 서버 없이 검증할 때는 **Mock Bridge**와 **Mock 테스트 좌표 변환 사용**을 선택합니다. DEMO는 로컬 시뮬레이션을 유지하며 REAL은 미연동으로 표시됩니다.
 
 실제 HTTP 명령은 기본 조회 전용 설정에서 꺼져 있습니다. 팀에서 승인한 시뮬레이션에 대해 별도 설정을 적용하면 목표 좌표, Hover, 임무 취소 요청을 Bridge에 전달할 수 있습니다. 실제 HTTP 착륙 요청은 하향 영상과 착륙 안전 판단 연동을 검증할 때까지 차단됩니다. 주소, 좌표 변환, JSON 예시 및 오류 처리는 [Bridge 팀 인터페이스](../docs/GAZEBO_BRIDGE_INTERFACE.md)를 참고하세요.
+
+
+### Gazebo 시나리오 / 안전 관제
+
+기존 실행 환경변수를 그대로 사용합니다.
+
+```bash
+export VERTIPORT_BRIDGE_URL=http://127.0.0.1:8080
+export VERTIPORT_BRIDGE_ENABLE_COMMANDS=1
+export VERTIPORT_BRIDGE_TRANSFORM='{"source_frame":"VERTIPORT_LOCAL_XYZ_UP","target_frame":"GAZEBO_WORLD_ENU","yaw_deg":0,"offset_m":[0,0,0]}'
+source .venv311/bin/activate
+streamlit run vertiport_dashboard/app.py
+```
+
+GAZEBO에서는 CLEAR/PERSON/VEHICLE/FOD/MIXED를 선택하고 적용합니다.
+현재 시나리오와 객체는 Backend의 실제 배치 결과를 조회합니다.
+2D 지도 클릭은 X/Y 목표 초안과 마커만 바꾸고 Z는 유지합니다.
+실제 이동에는 **목표 좌표 전송** 버튼을 눌러야 합니다.
+2D/3D는 같은 객체·드론·목표 상태를 사용합니다.
+
+안전 표시는 Backend의 LAND_OK / HOLD / NO_LAND와 사유입니다.
+LAND_OK일 때만 착륙 버튼이 활성화되며 Backend가 다시 검사합니다.
+시나리오 변경·통신 지연·데이터 누락·Gazebo 작업 실패는 HOLD입니다.
+GAZEBO 영상은 Bridge 하향 MJPEG이며 브라우저 웹캠 START와 분리되어 있습니다.
+AI 실시간 추론은 아직 연결하지 않았습니다.
+
+트윈 우측 상단 **⛶ 확대**는 같은 장면을 전체화면으로 확장합니다.
+브라우저가 전체화면을 제한하면 컴포넌트 내부 높이를 확장합니다.
+**닫기**로 복귀하며 뷰 모드와 목표·객체·기체 상태를 재생성하지 않습니다.
+
+실제 Gazebo 확인 순서: S0에서 이동 및 착륙 허가 → 위험 시나리오별 객체와
+NO_LAND 확인 → 8080 직접 착륙 거절 확인 → 2D 클릭 후 전송 전 정지 확인 →
+전송 후 X500 이동 확인 → 2D/3D 전환·확대·닫기에서 상태 유지 확인.
+
+## Autoland / 모드 분리
+
+- DEMO: 수동 배터리/고도, browser webcam, 이미지 업로드와 기존 시연 유지.
+- GAZEBO: 실제 PX4 읽기 전용 telemetry, Bridge MJPEG/AI overlay, Scenario selector,
+  backend Autoland 상태·명령. 위험 시나리오에서도 `자율착륙 시작`을 요청할 수 있다.
+- REAL: `VERTIPORT_REAL_BRIDGE_URL`, `VERTIPORT_REAL_BRIDGE_TRANSFORM`,
+  `VERTIPORT_REAL_ENABLE_COMMANDS=1`을 별도로 설정한다. Provider는 backend의
+  `ext.source == real`만 수락한다. 연결이 없으면 `REAL TELEMETRY DISCONNECTED`, 값은 null.
+  `VERTIPORT_JETSON_CAMERA_URL`은 선택적인 Dashboard 표시 URL이며, 실제 AI 입력은
+  backend ROS camera 또는 `VERTIPORT_JETSON_CAMERA_SOURCE`로 따로 구성한다.
+
+```bash
+export VERTIPORT_BRIDGE_URL=http://127.0.0.1:8080
+export VERTIPORT_BRIDGE_ENABLE_COMMANDS=1
+export VERTIPORT_BRIDGE_TRANSFORM='{"source_frame":"VERTIPORT_LOCAL_XYZ_UP","target_frame":"GAZEBO_WORLD_ENU","yaw_deg":0,"offset_m":[0,0,0.24]}'
+.venv311/bin/streamlit run vertiport_dashboard/app.py --server.port 8501
+```
+
+8501의 개발자 도구 링크로 8080 Viewer를 새 탭에서 연다. iframe으로 합치지 않는다.
+GAZEBO 위험판단 source 기본값은 Scenario Ground Truth, 패드 위치는 실제 AI이다.
+REAL FOD 판단은 항상 AI이며 실측 camera calibration 없이는 착륙을 허용하지 않는다.
+상세 backend 계약과 camera frame convention은 `gazebo/docs/INTERFACE.md` 참고.

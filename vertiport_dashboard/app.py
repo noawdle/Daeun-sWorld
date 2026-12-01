@@ -3,8 +3,8 @@
 프로젝트 루트에서 실행:
     python -m streamlit run vertiport_dashboard/app.py
 
-이미지·실시간 영상 YOLO 탐지와 드론 시뮬레이션을 사용하는 시연용 화면입니다.
-실제 비행 허가/자동 착륙 제어에 사용하지 마세요.
+DEMO는 로컬 시연, GAZEBO/REAL은 telemetry와 backend Autoland를 사용하는 관제 화면입니다.
+운용 모드의 AI inference와 비행 제어는 ROS backend에서 실행합니다.
 """
 
 import csv
@@ -24,8 +24,8 @@ from drone_simulator import get_drone_state
 from map_controller import MAP_LIMIT, MAX_ALTITUDE, local_target, render_map
 from mission_controller import DemoMission, PAD, STAGES
 from gazebo_bridge_client import BridgeError, CoordinateTransform, GazeboBridgeClient
-from digital_twin import TwinTrace, bridge_view, demo_attitude
-from telemetry_provider import DemoTelemetry, GazeboTelemetryProvider, unavailable_telemetry
+from digital_twin import TwinTrace, bridge_view, demo_attitude, scene_view
+from telemetry_provider import DemoTelemetry, GazeboTelemetryProvider, RealTelemetryProvider, unavailable_telemetry
 from fod_snapshots import SNAPSHOT_DIR, load_snapshots, save_snapshot
 from fod_gallery_state import hide_photos, load_hidden_photos
 from video_detection import VIDEO_IDLE, VIDEO_STOPPED, VideoAnalysis
@@ -192,60 +192,74 @@ for key, default in (
     if key not in st.session_state:
         st.session_state[key] = default
 
+def clear_bridge_session():
+    reset_detection_mode()
+    for key in ("bridge_command_result", "bridge_pad_confirmed", "bridge_provider"):
+        st.session_state.pop(key, None)
+
+
+st.title("스마트 버티포트 통합 관제")
+mode = st.radio("데이터 모드", ["DEMO", "GAZEBO", "REAL"], horizontal=True, on_change=clear_bridge_session)
+
 with st.sidebar:
     st.title("🛬 VERTIPORT")
     st.caption("단일 드론 안전관리 · 시뮬레이션")
     st.divider()
 
-    st.subheader("드론 상태 설정")
-    input_mode = st.radio(
-        "드론 정보 방식", ["직접 설정", "드론 시뮬레이션"],
-        horizontal=False,
-        on_change=reset_simulation,
-    )
-    if input_mode == "직접 설정":
-        data_source = "manual"
-        manual_battery = st.slider("배터리 (%)", 0, 100, 68)
-        manual_emergency = st.checkbox("긴급 상태", value=False)
-        manual_altitude = st.number_input(
-            "고도 (m, 시뮬레이션)", min_value=0.0, max_value=100000.0,
-            value=12.5, step=0.5,
-        )
-    else:
-        data_source = "simulation"
-        scenario_label = st.selectbox(
-            "시뮬레이션 시나리오", list(SIMULATION_SCENARIOS),
+    if mode == "DEMO":
+        st.caption("DEMO 수동/가상 데이터 · 실제 telemetry가 아닙니다.")
+        st.subheader("드론 상태 설정")
+        input_mode = st.radio(
+            "드론 정보 방식", ["직접 설정", "드론 시뮬레이션"],
+            horizontal=False,
             on_change=reset_simulation,
         )
-        col_start, col_pause, col_reset = st.columns(3)
-        with col_start:
-            st.button(
-                "▶ 시작", on_click=start_simulation,
-                disabled=st.session_state["sim_running"],
-                use_container_width=True,
-            )
-        with col_pause:
-            st.button(
-                "⏸ 정지", on_click=pause_simulation,
-                disabled=not st.session_state["sim_running"],
-                use_container_width=True,
-            )
-        with col_reset:
-            st.button("↺ 초기화", on_click=reset_simulation, use_container_width=True)
-
-        if not st.session_state["sim_running"]:
-            st.slider(
-                "경과 시간 직접 조절 (초)", 0, SIMULATION_MAX_SECONDS,
-                key="sim_seek", on_change=seek_simulation,
+        if input_mode == "직접 설정":
+            data_source = "manual"
+            manual_battery = st.slider("배터리 (%)", 0, 100, 68)
+            manual_emergency = st.checkbox("긴급 상태", value=False)
+            manual_altitude = st.number_input(
+                "고도 (m, 시뮬레이션)", min_value=0.0, max_value=100000.0,
+                value=12.5, step=0.5,
             )
         else:
-            st.caption("진행 중에는 시간 슬라이더가 숨겨집니다. 일시정지 후 직접 조절할 수 있습니다.")
+            data_source = "simulation"
+            scenario_label = st.selectbox(
+                "시뮬레이션 시나리오", list(SIMULATION_SCENARIOS),
+                on_change=reset_simulation,
+            )
+            col_start, col_pause, col_reset = st.columns(3)
+            with col_start:
+                st.button(
+                    "▶ 시작", on_click=start_simulation,
+                    disabled=st.session_state["sim_running"],
+                    use_container_width=True,
+                )
+            with col_pause:
+                st.button(
+                    "⏸ 정지", on_click=pause_simulation,
+                    disabled=not st.session_state["sim_running"],
+                    use_container_width=True,
+                )
+            with col_reset:
+                st.button("↺ 초기화", on_click=reset_simulation, use_container_width=True)
 
-        render_simulation_clock(SIMULATION_SCENARIOS[scenario_label])
-        st.caption(
-            "실제 기체와 통신하지 않습니다. 시작 버튼을 누르면 가상 시간이 흐르며 "
-            "상단 상태 정보는 약 1초마다 갱신됩니다."
-        )
+            if not st.session_state["sim_running"]:
+                st.slider(
+                    "경과 시간 직접 조절 (초)", 0, SIMULATION_MAX_SECONDS,
+                    key="sim_seek", on_change=seek_simulation,
+                )
+            else:
+                st.caption("진행 중에는 시간 슬라이더가 숨겨집니다. 일시정지 후 직접 조절할 수 있습니다.")
+
+            render_simulation_clock(SIMULATION_SCENARIOS[scenario_label])
+            st.caption(
+                "실제 기체와 통신하지 않습니다. 시작 버튼을 누르면 가상 시간이 흐르며 "
+                "상단 상태 정보는 약 1초마다 갱신됩니다."
+            )
+    else:
+        st.caption(f"{mode} · 실제 공급자 telemetry · 읽기 전용")
+        sidebar_live = st.empty()
 
 
 team_weights = PROJECT_ROOT / "train_model" / "weights" / "best.pt"
@@ -487,7 +501,7 @@ def render_mission(mission, drone, now):
                  disabled=mission.stage in (0, 8)):
         mission.toggle_pause(now)
         log_mission("임무 상태 변경", "DEMO 일시정지" if mission.paused_at is not None else "DEMO 재개", drone)
-    if st.button("착륙 요청", width="stretch", disabled=mission.stage not in (4, 5) or mission.requested):
+    if st.button("자율착륙 시작", width="stretch", disabled=mission.stage not in (4, 5) or mission.requested):
         mission.requested = True
         log_mission("착륙 요청", "DEMO 요청 대기", drone)
     if st.button("임무 취소", width="stretch", disabled=mission.stage in (0, 8)):
@@ -528,7 +542,31 @@ def submit_bridge_command(command, drone, action):
     log_mission("Bridge 명령", message, drone)
 
 
-def render_bridge_controls(drone, outcome):
+def render_autoland(status, drone):
+    st.subheader('자율착륙 상태')
+    p = status.get('perception') or {}
+    pad = p.get('landing_pad') or {}
+    fod = p.get('fod') or []
+    st.metric('Autoland state', status.get('state', 'DISCONNECTED'))
+    st.write(f"착륙패드: {'YES' if pad.get('detected') else 'NO'} · {pad.get('conf', 0):.0%}")
+    st.write('패드 위치:', pad.get('position_m') if pad.get('position_valid') else 'INVALID')
+    st.write('정렬:', status.get('alignment', 'PENDING'))
+    if status.get('terminal_pad_track'):
+        st.caption('최종 접지 · 최근 실측 패드 위치 추적 (최대 2초)')
+    st.write(f"FOD: {'YES' if fod else 'NO' if p.get('models_ready') else 'UNKNOWN'} · "
+             f"{max((f.get('conf', 0) for f in fod), default=0):.0%}")
+    safety = status.get('safety') or {}
+    st.write('안전판단:', safety.get('decision', 'HOLD'))
+    st.caption('위험 판단 source: ' + str(status.get('hazard_source', 'UNKNOWN')))
+    if status.get('hazard_source') == 'ground_truth':
+        st.caption('FOD AI 표시는 진단용 · Gazebo 위험 판단은 Scenario Ground Truth')
+    st.caption(safety.get('reason', 'Backend unavailable'))
+    st.write('현재 단계:', status.get('landing_stage', '—'))
+    st.caption(status.get('reason', ''))
+    st.write('현재 고도:', drone.get('altitude_m'))
+
+
+def render_bridge_controls(drone, outcome, autoland):
     st.subheader("Bridge 임무 제어")
     st.caption(drone["connection"])
     if bridge_client is None:
@@ -536,19 +574,17 @@ def render_bridge_controls(drone, outcome):
     ready = drone["fresh"] and drone["simulation_ready"] and bridge_client.enable_commands
     if st.button("Hover", disabled=not ready):
         submit_bridge_command("Hover", drone, bridge_client.hover)
-    if st.button("착륙 요청", key="bridge_land", disabled=not (
-        ready and bridge_client.mock and outcome["status"] == "SAFE" and drone["telemetry_id"]
+    if st.button("자율착륙 시작", key="bridge_land", disabled=not (
+        ready and autoland.get('start_ready') is True and not autoland.get('active')
     )):
-        submit_bridge_command("착륙 요청", drone, lambda: bridge_client.request_landing(
-            safety=outcome["status"], telemetry_id=drone["telemetry_id"],
-        ))
+        submit_bridge_command("자율착륙 시작", drone, bridge_client.start_autoland)
     if st.button("임무 취소", key="bridge_cancel", disabled=not ready):
         submit_bridge_command("임무 취소", drone, bridge_client.cancel_mission)
     if not bridge_client.mock:
-        st.caption("Bridge 하향 영상의 안전 판단 연동 대기")
+        st.caption("Backend AI 자율착륙 · 지속 안전 감시 · 최종 Safety Gate")
 
 
-def render_target(mission, drone, now, detection, outcome):
+def render_target(mission, drone, now, detection, outcome, scene=None):
     st.subheader("버티포트 디지털 트윈")
     draft = tuple(st.session_state.get(key, fallback)
                   for key, fallback in zip(("target_x", "target_y", "target_z"), mission.target))
@@ -566,7 +602,7 @@ def render_target(mission, drone, now, detection, outcome):
         timestamp = datetime.now(KST).isoformat()
         flight_mode, armed = STAGES[mission.stage], 0 < mission.stage < 8
         trace.update(source, None, None)
-    elif mode == "GAZEBO":
+    elif mode in ("GAZEBO", "REAL"):
         position, attitude, valid_for, connection = bridge_view(drone, transform)
         sampled_at = datetime.fromisoformat(timestamp) if position is not None else None
         path = trace.update(source, position, sampled_at)
@@ -583,6 +619,7 @@ def render_target(mission, drone, now, detection, outcome):
             "valid_for_ms": detection["valid_for_ms"],
         },
         "safety": outcome["status"],
+        "objects": scene_view(scene or {}, transform),
     }
     point = render_map(position, draft, path, PAD, st.session_state.get("handled_map_click"), twin=twin)
     if isinstance(point, dict) and point.get("id") and point["id"] != st.session_state.get("handled_map_click"):
@@ -664,23 +701,26 @@ def render_telemetry(drone, mission, camera):
             for row in (metrics[:5], metrics[5:]):
                 for column, (label, value) in zip(st.columns(5), row):
                     column.metric(label, "—" if value is None else value)
+        st.caption('X / Y / Z · ' + ' / '.join(str(drone.get(k)) if drone.get(k) is not None else '—' for k in ('x','y','z')))
+        if mode != 'DEMO':
+            st.caption(f"PX4 mode · {drone.get('px4_mode') or 'DISCONNECTED'}")
     with right:
         st.subheader("시스템 상태")
         st.write(f"YOLO 모델 · {'가중치 준비' if weights.is_file() else '가중치 없음'}")
         st.write(f"카메라 · {camera}")
-        if mode == "GAZEBO":
+        if mode != "DEMO":
             st.write(f'Bridge · {drone["connection"]}')
             if drone["error"]:
                 st.caption(f'Bridge 상태 코드 · {drone["error"]}')
             st.write(f'시뮬레이션 준비 · {"확인" if drone["simulation_ready"] else "대기"}')
             if drone["camera_stream_url"]:
-                st.caption("Bridge 하향 영상 주소 · 수신됨 · 분석 미연동")
+                st.caption("Bridge 영상 주소 · 수신됨")
                 st.code(drone["camera_stream_url"], language=None)
             else:
                 st.caption("Bridge 하향 영상 주소 · 미수신")
         else:
             st.write("MAVSDK / PX4 SITL / Gazebo · 미연동")
-        st.write(f"AI 처리 컴퓨터 · {platform.system()} · Jetson 미연동")
+        st.caption("AI inference: ROS backend" if mode != "DEMO" else f"DEMO 분석 · {platform.system()}")
 
 
 @st.fragment(run_every="1s")
@@ -689,6 +729,19 @@ def render_operations():
     now = time.monotonic()
     drone = (provider.read(simulation_elapsed()) if provider is not None
              else unavailable_telemetry("미연동", error=bridge_config_error))
+    if mode != 'DEMO':
+        with sidebar_live.container():
+            if not drone['fresh']:
+                st.info('REAL TELEMETRY DISCONNECTED' if mode == 'REAL' else 'DISCONNECTED')
+            for label, key, unit in (('Battery','battery','%'), ('Voltage','voltage','V'), ('Altitude','altitude_m','m')):
+                value = drone.get(key)
+                st.metric(label, '—' if value is None else f'{value:g} {unit}')
+            st.caption('X/Y/Z · ' + ' / '.join(str(drone.get(k)) if drone.get(k) is not None else '—' for k in ('x','y','z')))
+            st.caption('Roll/Pitch/Yaw · ' + ' / '.join(str(drone.get(k)) if drone.get(k) is not None else '—' for k in ('roll','pitch','yaw')))
+            st.write('PX4:', drone.get('px4_mode') or 'DISCONNECTED')
+            st.write('ARMED' if drone.get('armed') else 'DISARMED' if drone.get('armed') is False else '—')
+            st.write('GPS:', drone.get('gps') or '—')
+            st.caption('MAVLink/Bridge · ' + str(drone.get('mavlink') or 'DISCONNECTED') + ' / ' + drone['connection'])
     video_mode = detection_mode == "실시간 영상 분석"
     detection, reason = (video_processor.snapshot() if video_mode and video_processor is not None
                          else (None, video_reason if video_mode else "착륙 판단에는 최신 카메라 분석이 필요합니다."))
@@ -702,10 +755,17 @@ def render_operations():
     if camera_event and camera_event != st.session_state.get("camera_event"):
         log_mission(camera_event, f"카메라 · {camera}", drone)
     st.session_state["camera_event"] = camera_event
-    bridge_error = drone["error"] if mode == "GAZEBO" else None
+    bridge_error = drone["error"] if mode != "DEMO" else None
     if bridge_error and bridge_error != st.session_state.get("last_bridge_error"):
         log_mission("Bridge 통신 오류", bridge_error, drone)
     st.session_state["last_bridge_error"] = bridge_error
+    scene, autoland = {}, {}
+    if mode in ("GAZEBO", "REAL") and bridge_client:
+        try:
+            scene = bridge_client.scene()
+            autoland = bridge_client.autoland()
+        except BridgeError as error:
+            scene = {"safety": {"decision": "HOLD", "reason": str(error)}}
     left, center = st.columns([1, 2.7], gap="medium")
     with left:
         if mode == "DEMO":
@@ -713,7 +773,8 @@ def render_operations():
         elif mode == "GAZEBO" and bridge_client and bridge_client.mock:
             st.checkbox("Mock 패드 확인", key="bridge_pad_confirmed")
         elif mode == "REAL":
-            st.info("REAL · 미연동")
+            if not drone["fresh"]:
+                st.info("REAL TELEMETRY DISCONNECTED")
     mock_bridge = mode == "GAZEBO" and bridge_client is not None and bridge_client.mock
     pad_confirmed = mission.pad_confirmed if mode == "DEMO" else (
         mock_bridge and st.session_state.get("bridge_pad_confirmed", False)
@@ -730,12 +791,52 @@ def render_operations():
         telemetry_ready=vehicle_ready, communication_ready=communication_ready,
         battery=drone["battery"], emergency=drone["emergency"], unavailable_reason=reason,
     )
+    if mode in ("GAZEBO", "REAL"):
+        safety = autoland.get("safety") or scene.get("safety") or {}
+        status = safety.get("decision", "HOLD") if drone["fresh"] else "HOLD"
+        outcome = {"status": status if status in ("LAND_OK", "HOLD", "NO_LAND") else "HOLD",
+                   "reason": safety.get("reason", "Judgment data unavailable") if drone["fresh"] else "Telemetry stale",
+                   "alert_level": "정상"}
+        perception = autoland.get('perception') or {}
+        pad_confirmed = (perception.get('landing_pad') or {}).get('detected') is True
+        camera = 'Gazebo MJPEG' if mode == 'GAZEBO' else 'Jetson camera'
+        with left:
+            render_autoland(autoland, drone)
+        with left:
+
+            if mode == "GAZEBO":
+                st.subheader("시뮬레이션 시나리오")
+                st.caption(f"현재 시나리오: {scene.get('scenario') or '미확인'}")
+                scenarios = {"CLEAR": "S0_clear", "PERSON": "S1_person", "VEHICLE": "S2_vehicle",
+                             "FOD": "S3_fod", "MIXED": "S5_mixed"}
+                selected = st.selectbox("Gazebo 시나리오", list(scenarios))
+                if st.button("시나리오 적용", disabled=not (bridge_client and bridge_client.enable_commands)):
+                    try:
+                        result = bridge_client.apply_scenario(scenarios[selected])
+                        if result.get("ok"):
+                            st.info("변경 요청 전송 · Backend 적용 확인 대기")
+                            outcome.update(status="HOLD", reason="Scenario changing or unavailable")
+                        else:
+                            st.warning(result.get("reason", "시나리오 요청 실패"))
+                    except BridgeError as error:
+                        st.warning(str(error))
+        with camera_slot.container():
+            st.subheader("Gazebo 하향 카메라" if mode == "GAZEBO" else "Jetson 카메라")
+            url = drone.get("camera_stream_url") or (bridge_client.base_url + "/camera" if bridge_client else None)
+            if mode == 'REAL':
+                url = os.getenv('VERTIPORT_JETSON_CAMERA_URL') or (url if drone['fresh'] else None)
+            if bridge_client and perception.get('source') == 'AI' and perception.get('geometry_ready'):
+                url = bridge_client.base_url + '/stream/perception.mjpg'
+            if url:
+                st.markdown(f'<img src="{escape(url, quote=True)}" alt="Gazebo downward camera" '
+                            'style="width:100%;max-height:420px;object-fit:contain">', unsafe_allow_html=True)
+            st.caption("Backend YOLO overlay / MJPEG" if url else "CAMERA DISCONNECTED · Jetson source 설정 필요")
     if mode == "DEMO":
         if event := mission.tick(now, outcome["status"]):
             log_mission(*event, drone)
-    elif mode == "GAZEBO":
+    elif mode in ("GAZEBO", "REAL"):
         with left:
-            render_bridge_controls(drone, outcome)
+            render_bridge_controls(drone, outcome, autoland)
     with header_slot.container():
         render_status_strip(drone, mission)
     if video_mode:
@@ -743,8 +844,8 @@ def render_operations():
     record_decision_change(outcome["status"], outcome["reason"], drone["id"], drone["battery"],
                            detection, outcome["alert_level"])
     with center:
-        render_target(mission, drone, now, detection, outcome)
-        if mode == "GAZEBO" and (result := st.session_state.get("bridge_command_result")):
+        render_target(mission, drone, now, detection, outcome, scene)
+        if mode in ("GAZEBO", "REAL") and (result := st.session_state.get("bridge_command_result")):
             (st.success if result[0] else st.warning)(result[1])
     with ai_slot.container():
         if video_mode:
@@ -761,8 +862,9 @@ def render_operations():
             if video_processor is not None and (error := video_processor.snapshot_error()):
                 st.warning(error)
         status = outcome["status"]
+        verdict_class = {"LAND_OK": "safe", "NO_LAND": "unsafe"}.get(status, status.lower())
         st.markdown(
-            f'<div class="control-card {status.lower()}"><small>착륙 안전 판단 · {mode}</small>'
+            f'<div class="control-card {verdict_class}"><small>착륙 안전 판단 · {mode}</small>'
             f'<strong>{status}</strong>{escape(outcome["reason"])}</div>', unsafe_allow_html=True,
         )
         alert = outcome["alert_level"] if drone["battery"] is not None and drone["emergency"] is not None else "미확인"
@@ -790,13 +892,6 @@ if "twin_trace" not in st.session_state:
 for key, value in zip(("target_x", "target_y", "target_z"), st.session_state["demo_mission"].target):
     st.session_state.setdefault(key, value)
 
-def clear_bridge_session():
-    for key in ("bridge_command_result", "bridge_pad_confirmed", "bridge_provider"):
-        st.session_state.pop(key, None)
-
-
-st.title("스마트 버티포트 통합 관제")
-mode = st.radio("데이터 모드", ["DEMO", "GAZEBO", "REAL"], horizontal=True, on_change=clear_bridge_session)
 provider, bridge_client, bridge_config_error = None, None, None
 if mode == "DEMO":
     provider = (DemoTelemetry(scenario=SIMULATION_SCENARIOS[scenario_label]) if data_source == "simulation"
@@ -822,15 +917,35 @@ elif mode == "GAZEBO":
     except (BridgeError, ValueError, OverflowError) as error:
         bridge_config_error = getattr(error, "code", "INVALID_TRANSFORM")
         st.warning(f"Bridge 설정 확인 · {error}")
+elif mode == 'REAL':
+    real_url = os.getenv('VERTIPORT_REAL_BRIDGE_URL')
+    if real_url:
+        try:
+            raw = os.getenv('VERTIPORT_REAL_BRIDGE_TRANSFORM')
+            transform = CoordinateTransform.from_json(raw) if raw else None
+            bridge_client = GazeboBridgeClient(real_url, transform=transform,
+                enable_commands=os.getenv('VERTIPORT_REAL_ENABLE_COMMANDS') == '1')
+            provider = RealTelemetryProvider(bridge_client)
+        except (BridgeError, ValueError) as error:
+            bridge_config_error = str(error)
+    else:
+        st.info('REAL TELEMETRY DISCONNECTED')
+if bridge_client:
+    st.link_button('개발자 도구 → HTTP Bridge Viewer 열기', bridge_client.base_url)
 header_slot = st.empty()
 operations_col, camera_col = st.columns([2.6, 1.3], gap="medium")
 with camera_col:
-    detection_mode = st.radio("FOD 탐지 모드", ["실시간 영상 분석", "이미지 업로드"],
-                              horizontal=True, on_change=reset_detection_mode)
-    if detection_mode == "실시간 영상 분석":
-        video_processor, video_reason = render_video_stream(make_snapshot_saver(provider))
+    video_processor, video_reason = None, "Gazebo 카메라 사용"
+    camera_slot = st.empty()
+    if mode != "DEMO":
+        detection_mode = "Gazebo 하향 카메라" if mode == "GAZEBO" else "Jetson 카메라"
     else:
-        render_image_panel()
+        detection_mode = st.radio("FOD 탐지 모드", ["실시간 영상 분석", "이미지 업로드"],
+                                  horizontal=True, on_change=reset_detection_mode)
+        if detection_mode == "실시간 영상 분석":
+            video_processor, video_reason = render_video_stream(make_snapshot_saver(provider))
+        else:
+            render_image_panel()
     ai_slot = st.empty()
 telemetry_slot = st.empty()
 with operations_col:

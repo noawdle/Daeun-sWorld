@@ -18,7 +18,7 @@
 | gps | 문자열: `NO_GPS`, `NO_FIX`, `2D_FIX`, `3D_FIX`, `DGPS`, `RTK_FLOAT`, `RTK_FIXED` (수신 전이면 null) |
 | mavlink | 문자열: `CONNECTED` / `DISCONNECTED` = 비행제어기 링크 상태 (실제 링크는 uXRCE-DDS) |
 | 명령 | set_target / hover / request_landing / cancel_mission, 모두 `request_id` + `parameters` 객체. 응답은 HTTP 200 + `accepted`(bool) + `code` + `command_id` + `request_id` |
-| request_landing | 가장 최근 `telemetry_id` 를 전달하고, **유효시간 3 초** (Bridge 도 3 초로 맞춤). 대시보드는 카메라 안전판단 연동 전까지 착륙 버튼을 막아 둠 |
+| request_landing | 가장 최근 `telemetry_id` 를 전달하고, **유효시간 3 초** (Bridge 도 3 초로 맞춤). 대시보드는 `/api/scene.safety`가 LAND_OK일 때 활성화하며 Bridge가 송신 직전에 다시 검사 |
 | RESUME | 지금은 사용하지 않음. hover 뒤에는 set_target 이나 request_landing 을 새로 보냄 |
 | 카메라 | 대시보드(Windows)에서 `<img src="{camera_stream_url}">` 로 연결 예정. Gazebo PC(Ubuntu) LAN IP 사용 |
 | 확장 필드 | `ext`, `components`, `state` 등은 대시보드가 무시함 (보내도 됨) |
@@ -207,6 +207,7 @@ Base URL `http://<Gazebo PC IP>:8080`. JSON UTF-8, CORS 허용(`*`, OPTIONS pref
 | `OUT_OF_BOUNDS` | false | \|x\|,\|y\| > 60 m 또는 z 가 1–30 m 범위 밖 |
 | `UNKNOWN_TELEMETRY` | false | request_landing 의 telemetry_id 를 Bridge 가 모름 |
 | `STALE_TELEMETRY` | false | telemetry_id 가 3 초보다 오래됨 (`landing_request_max_age_s`) |
+| `REJECTED_SAFETY` | false | 최신 안전 허가가 LAND_OK가 아님. `message`에 사유, `safety`에 판단 포함 |
 | `REJECTED_STATE` | false | 지금 상태에서 할 수 없음 (예: 지상에서 hover, 지상에서 request_landing) |
 | `NOT_CONNECTED` | false | PX4 연결 없음 |
 | `COMMANDER_UNAVAILABLE` | false | Commander 노드가 실행 중이 아님 |
@@ -367,3 +368,173 @@ AI 탐지 범위는 **landing_pad, fod** 만이다.
 | 1.1 | 2026-11-25 | HTTP Bridge, command_id, TF, 쿼터니언, AI 범위 FOD+패드 |
 | 1.2 | 2026-11-25 | 대시보드 코드 기준 HTTP API v1 (필드명·자료형·deg·ISO 시간·명령 4종·code), `/camera`, `/api/frames`, 배터리·GPS, Ubuntu 22.04 확정 |
 | 1.3 | 2026-11-25 | 대시보드 담당과 합의: ENU 통일·회전 0°, Z 오프셋 0.24 m 는 대시보드가 적용, gps/mavlink 문자열, request_landing 유효 3 초 |
+
+
+## 12. Dashboard safety integration (2026-11-25)
+
+기존 API v1과 8080 개발 Viewer를 유지하며 8501에서 기존 `/api/scenario`,
+`/api/scene`, `/api/command`, `/camera`를 호출한다. Viewer iframe은 사용하지 않는다.
+
+`GET /api/scene`의 추가 필드:
+
+- `objects`: 공통 `{id, class, x, y, z, confidence, source}` 배열. 좌표는
+  GAZEBO_WORLD_ENU이며 현재 source는 SIM_GROUND_TRUTH, confidence는 null이다.
+  class는 landing_pad / FOD / person / vehicle을 지원한다. 기존 PAD는 별도
+  `landing_pad`로 유지하므로 S0_clear의 objects는 빈 배열이다.
+- `objects_valid`: Gazebo 작업 성공 및 최근 Ground Truth 수신 여부.
+- `safety`: `{decision, reason, reasons, source, t}`. 프런트엔드는 이 결과를 표시한다.
+  기존 `decision`은 호환성을 위해 ROS judge 출력을 유지한다.
+
+HTTP Bridge는 request_landing → LAND 변환 후, ROS 발행 전에 safety를 재계산한다.
+네이티브 LAND 및 RESUME도 같은 게이트를 거친다. 허가되지 않으면 HTTP 200,
+accepted=false, code=REJECTED_SAFETY이며 Commander로 발행하지 않는다.
+
+기존 judge_core의 구역 판정을 재사용한다: 패드 중심에서 person 5m,
+vehicle 8m, FOD는 패드 사각형 + 0.5m 이내일 때 NO_LAND.
+텔레메트리 수신 및 원본 샘플이 1초 이내이고, Ground Truth 수신·원본 시간이
+2초 이내이며 패드와 객체 데이터가 유효하고 장애물이 없을 때 LAND_OK.
+그 외는 HOLD. sim 이외 source는 AI 판단 adapter가 없으므로 HOLD이다.
+
+시나리오 전환 중에는 HOLD이며 해당 요청 ID의 완료 Ground Truth를 확인한 뒤
+허가를 재계산한다. Gazebo 생성/이동/삭제 실패는 실제 결과가 불확실하므로
+HOLD를 유지한다. 실패 시 Gazebo 객체를 점검하고 ScenarioNode를 재시작하여
+초기 정리를 수행해야 한다. 이전 버전 ScenarioNode에는 scene_valid가 없으므로
+업데이트 시 Bridge와 ScenarioNode를 함께 재시작해야 한다.
+
+이 게이트는 HTTP 요청의 착륙 허가를 담당한다. ROS 토픽에 직접 보내는 별도
+프로그램과 이미 진행 중인 하강의 지속 감시는 기존 Commander/MockJudge 영역이다.
+실기체 및 AI perception 기반 허가는 이번 구현 범위에 포함하지 않는다.
+
+검증 명령 (저장소 루트):
+
+```bash
+python3 -m pytest -q gazebo/ros2_ws/src/vertiport_sim/test/test_*.py
+python3 gazebo/ros2_ws/src/vertiport_sim/test/http_fake_ros.py
+.venv311/bin/python -m unittest discover -s vertiport_dashboard -p test_dashboard_safety.py
+```
+
+HTTP 통합 검사는 포트 18080의 fake ROS/PX4 및 실제 HTTP 서버를 사용한다.
+실제 Gazebo 물리 동작 검증을 대체하지 않는다.
+
+## Autonomous landing backend (2026-12-01)
+
+8501 is the operator Dashboard; 8080 remains a separate developer viewer. No viewer iframe is embedded.
+
+`POST /api/command` with `command: "start_autoland"` requests inspection, not LAND. A fresh,
+valid, armed, airborne HOVER/HOLD state and running Commander are required. LAND_OK is not
+an activation condition. `GET /api/autoland` returns `state`, `active`, `start_ready`,
+`alignment`, `landing_stage`, `reason`, `perception`, `safety`, and `hazard_source`.
+Hover/cancel/manual target commands preempt the autonomous mission. HOLD never auto-resumes.
+
+Architecture: ROS Image/CameraInfo + telemetry → `perception_yolo` → existing
+`/vertiport/perception` and overlay Image → `HttpBridge`'s 10 Hz `AutolandCore` supervisor
+→ Commander bounded GOTO/alignment/descent → PX4. Inference runs in its own backend thread,
+not Streamlit. Existing `perception_stub` remains available but cannot authorize Autoland.
+
+States: IDLE → REQUESTED → SEARCH_PAD → PAD_DETECTED → SAFETY_CHECK → APPROACH_PAD →
+ALIGN_PAD → SAFETY_CHECK → DESCEND → TOUCHDOWN. Failures enter HOLD; operator intervention
+enters ABORTED. TOUCHDOWN requires PX4's actual `landed` flag. SEARCH_PAD observes from hover
+for 8 s; no blind XY search. Approach radius is limited to 8 m; whole mission timeout 90 s.
+ROS parameters `autoland_search_timeout_s`, `autoland_max_pad_distance_m`,
+`autoland_mission_timeout_s` configure these limits. Existing Commander speed/geofence limits apply.
+
+GAZEBO defaults to `gazebo_safety_source: ground_truth`: scenario person/vehicle/FOD determine
+hazard permission; actual AI pad detection, world position and both loaded models are mandatory.
+FOD AI results remain visible as diagnostics. Set `gazebo_safety_source: ai` to additionally
+block on AI FOD. This is significant: the supplied real-world FOD model produced a transient
+false positive on a close-up Gazebo pad. REAL always uses AI FOD, regardless of this setting.
+Any detected REAL FOD blocks, including detections with unknown position.
+
+The original HTTP final LAND/RESUME gate is preserved. Additionally the Bridge publishes
+`/vertiport/landing_permit` at 10 Hz. Commander requires LAND_OK with a lease no older than
+0.5 s before accepting LAND/RESUME, every descent step and the final PX4 LAND command.
+Missing Bridge, stale perception, model errors, missing pad, invalid geometry or changing
+scenario halt descent. Commander must therefore run with the HTTP Bridge even for CLI LAND.
+The legacy end-to-end test now includes this required safety publisher.
+
+Model configuration (local files only; no model download/fallback):
+
+```bash
+export VERTIPORT_FOD_MODEL_PATH="$PWD/train_model/weights/best.pt"
+export VERTIPORT_PAD_MODEL_PATH="$HOME/landing_pad_finetune_v3/runs/landing_pad_gazebo_finetune/weights/best.pt"
+source /opt/ros/humble/setup.bash
+source gazebo/ros2_ws/install/setup.bash
+ros2 launch vertiport_sim sim.launch.py perception_yolo:=true
+```
+
+Build after edits with `colcon build --packages-select vertiport_sim --symlink-install` from
+`gazebo/ros2_ws`. Check that the installed Python package reflects changes: this workspace's
+existing install layout copies Python modules even with `--symlink-install`.
+YOLO requires `ultralytics`, PyTorch, NumPy and OpenCV in the ROS Python 3.10 environment.
+Both actual local weights were loaded under Python 3.10 and 3.11: FOD `{0: 'FOD'}`,
+Pad `{0: 'landing_pad'}`. Missing class/file/model blocks Autoland.
+
+### Camera geometry and REAL integration
+
+World ENU, body FLU, optical right/down/forward. Mount rotation is
+`R_body_from_optical = Rz(yaw) Ry(pitch) Rx(roll) * R_camera_link_from_optical`.
+The drone quaternion rotates this into world space; mount translation shifts the ray origin.
+The bbox-center ray intersects configured `pad_z`. Invalid focal lengths, nonfinite inputs,
+invalid quaternion, upward/horizontal ray or intersection behind camera returns no position.
+No fabricated coordinate is emitted. FOD and Pad use the same conversion and schema.
+
+`camera_mount_xyz` (metres) and `camera_mount_rpy` (radians) are shared by geometry, TF and
+Bridge camera metadata. Gazebo defaults are unchanged. `config/real_camera.example.yaml`
+demonstrates +pi/4 forward/down **only in this declared frame convention**, not a measured
+mounting recommendation. REAL requires measured intrinsics/distortion, extrinsics, world origin,
+ground plane, and `real_camera_calibrated: true`. Merge measured values into a copy of the
+full configuration and pass `config:=... sim:=false perception_yolo:=true`.
+
+For Gazebo, acquisition time is mapped using a fresh `/clock` receipt pair, then matched to
+telemetry wall sample time within 0.2 s. This supports PX4 DDS switching its timestamps from
+boot time to Unix time. REAL ROS images must use a synchronized wall clock. Stale clock,
+delayed image or unmatched pose blocks output. Jetson/flight-controller hosts need clock sync.
+
+Use an existing ROS Image/CameraInfo driver or the optional `jetson_camera` adapter:
+`VERTIPORT_JETSON_CAMERA_SOURCE` accepts a stream URL, `/dev/videoN`, or numeric device index;
+`VERTIPORT_CAMERA_CALIBRATION` points to JSON with `width`, `height`, `K` (9 numbers), `D`,
+and `distortion_model`. The adapter does not invent intrinsics or resize calibration.
+Prefer a timestamped ROS driver for network cameras: OpenCV capture timestamps are local
+receipt times and cannot establish an upstream network stream's actual capture latency.
+
+Valid FOD objects carry `id`, `class`, confidence, bbox/center, timestamp, `source: AI`,
+`position_valid`, `position_m`, and x/y/z. `/api/scene.objects` includes only projected AI
+objects. REAL never substitutes simulation objects. 2D/3D share Dashboard `scene_view` output.
+`/stream/perception.mjpg` contains labels, confidence and boxes.
+
+Final-contact pad tracking: once LAND has already been issued, alignment is complete,
+PX4 reports AUTO_LAND/Commander TOUCHDOWN, base z is within [-0.1, 0.5] m of the measured
+pad plane, and XY remains within 0.25 m of the measured target, the supervisor may retain
+that stationary pad position for at most 2 seconds after its last valid camera observation.
+This bridges partial-pad occlusion at contact and PX4's landed debounce. It does not authorize
+a new LAND, extend camera/FOD/telemetry freshness, or suppress a hazard. The original measured
+coordinate/timestamp remain visible (`terminal_pad_track`, `last_pad_observed_at`); no new
+bbox/coordinate is invented. Outside this narrow final-contact condition, pad loss causes HOLD.
+A missing/delayed individual frame does not overwrite a still-fresh previous sample; its
+original timestamp is retained and the consumer's 1-second perception TTL still expires it.
+
+### Verification on 2026-12-01 (KST)
+
+Actual Gazebo X500 + PX4 SITL + ROS2 Humble + Python 3.10 YOLO + 8080 + 8501:
+CLEAR reached actual PX4 `landed=true` / Autoland TOUCHDOWN; PERSON, VEHICLE, FOD and MIXED
+accepted start requests then held without LAND. Switching from CLEAR descent to FOD held
+altitude. Moving outside the pad camera view resulted in an 8 s search timeout and HOLD;
+cancel transitioned to ABORTED. Raw measurements and final health are in
+`autoland_validation_2026-12-01.json` beside this document.
+
+Runtime fixes included PX4/Gazebo time-epoch conversion, efficient ROS Image byte arrays,
+and stopping Commander trajectory publication after PX4 accepts AUTO_LAND. The previous
+NaN-velocity offboard trajectory could overwrite PX4's descent signal and prevent its land
+detector from confirming touchdown. The safety lease still retakes OFFBOARD/HOLD if revoked.
+
+78 backend unit tests, 10 Dashboard tests (including Streamlit AppTest), HTTP integration,
+and existing full fake-PX4 mission regression passed. A stationary manual POSCTL/AUTO_LOITER
+hover can be explicitly handed to Autoland; subsequent pilot override aborts the mission.
+
+Limits: CLEAR was verified near the pad at roughly 4 m and 15-degree world yaw. Other yaw/
+partial-pad views produced intermittent loss or inaccurate bbox centers; those runs held
+rather than relaxing detection thresholds. Validate/expand the pad model dataset before
+broader camera poses. REAL requires measured camera and world calibration, timestamped
+camera integration, Pixhawk connection and staged hardware flight tests. The 45-degree
+geometry and projected FOD shared object schema were unit-tested; no physical aircraft or
+Jetson camera was connected during this validation.

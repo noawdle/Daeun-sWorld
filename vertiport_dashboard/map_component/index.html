@@ -11,19 +11,22 @@ header { justify-content: space-between; border-bottom: 1px solid #2b425f; }
 button { background: #13263e; color: #dce8fa; border: 1px solid #365475; border-radius: 5px; padding: 5px 7px; cursor: pointer; font: 600 11px system-ui; }
 button[aria-pressed="true"] { background: #234d78; border-color: #87bfff; }
 button:disabled { opacity: .5; cursor: default; }
-#scene { height: clamp(300px, 33vw, 460px); position: relative; }
+#scene { height: clamp(354px, 39vw, 543px); position: relative; }
 #scene canvas, #map2d { display: block; width: 100%; cursor: crosshair; }
 #scene canvas { height: 100%; }
-#map2d { height: auto; }
+#map2d { height: auto; min-height: 425px; }
+main.expanded #scene { height: 78vh; min-height: 700px; }
+main.expanded #map2d { height: 78vh; min-height: 700px; }
+main:fullscreen { width: 100vw; height: 100vh; overflow: auto; background: #0c1728; }
 [hidden] { display: none !important; }
 .twin-status { display: grid; grid-template-columns: repeat(auto-fit,minmax(148px,1fr)); gap: 6px; padding: 8px; border-top: 1px solid #304967; }
 .twin-status div { background: #10233f; border: 1px solid #304967; border-radius: 8px; padding: 6px 8px; min-width: 0; }
 .twin-status small { display: block; color: #cbd5e1; font-size: 11px; font-weight: 500; }
 .twin-status strong { display: block; color: #fff; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
 .twin-status small span { color: #afc0d4; }
-.twin-status #safety[data-state="SAFE"] { color: #22c55e; }
+.twin-status #safety[data-state="LAND_OK"], .twin-status #safety[data-state="SAFE"] { color: #22c55e; }
 .twin-status #safety[data-state="HOLD"] { color: #fbbf24; }
-.twin-status #safety[data-state="UNSAFE"] { color: #f87171; }
+.twin-status #safety[data-state="NO_LAND"], .twin-status #safety[data-state="UNSAFE"] { color: #f87171; }
 p { margin: 0; padding: 7px 8px; }
 </style>
 <script type="importmap">
@@ -32,6 +35,7 @@ p { margin: 0; padding: 7px 8px; }
 <main>
 <header><strong>버티포트 디지털 트윈</strong><div>
 <button id="show3d" aria-pressed="true">3D</button> <button id="show2d" aria-pressed="false">2D</button>
+<button id="expand">⛶ 확대</button>
 </div></header>
 <nav id="cameraTools" aria-label="카메라 시점">
 <button data-view="top">TOP</button><button data-view="front">FRONT</button><button data-view="side">SIDE</button>
@@ -94,6 +98,16 @@ p { margin: 0; padding: 7px 8px; }
     for (let i = 1; i < points.length; i++) {
       line(sx(points[i-1][0]), sy(points[i-1][1]), sx(points[i][0]), sy(points[i][1]), "#72aaff");
     }
+    for (const obj of data.twin?.objects || []) {
+      const x = sx(obj.x), y = sy(obj.y);
+      const symbols = {FOD: "●", person: "♟", vehicle: "▰", landing_pad: "H"};
+      ctx.fillStyle = {FOD: "#ffbd45", person: "#ff7caf", vehicle: "#bd9dff", landing_pad: "#53d9ca"}[obj.class];
+      ctx.textAlign = "center";
+      ctx.font = "bold 20px system-ui";
+      ctx.fillText(symbols[obj.class], x, y);
+      ctx.font = "10px system-ui";
+      ctx.fillText(obj.class, x, y + 13);
+    }
     const [tx, ty] = pending ? [pending.x, pending.y] : data.target;
     ctx.strokeStyle = "#ffce70";
     ctx.strokeRect(sx(tx)-6, sy(ty)-6, 12, 12);
@@ -130,7 +144,7 @@ p { margin: 0; padding: 7px 8px; }
     node("flight").textContent = `고도 ${info.altitude != null && !info.expired ? info.altitude.toFixed(2) + " m" : "—"} · ${info.expired ? "—" : info.flight_mode || "—"} · ${info.expired || info.armed == null ? "—" : info.armed ? "ARMED" : "DISARMED"}`;
     node("distance").textContent = data.position ? Math.hypot(...data.position.map((v,i) => v-data.target[i])).toFixed(2)+" m" : "—";
     node("received").textContent = info.timestamp ? new Date(info.timestamp).toLocaleTimeString("ko-KR",{timeZone:"Asia/Seoul"}) + " KST" : "—";
-    const status = info.fodExpired || (info.expired && info.safety === "SAFE") ? "HOLD" : info.safety || "HOLD";
+    const status = info.fodExpired || (info.expired && ["SAFE", "LAND_OK"].includes(info.safety)) ? "HOLD" : info.safety || "HOLD";
     node("safety").dataset.state = status;
     node("safety").textContent = status;
     const fod = info.fodExpired ? null : info.fod;
@@ -156,6 +170,23 @@ p { margin: 0; padding: 7px 8px; }
     node("notice").textContent = "3D 렌더링을 사용할 수 없어 2D 지도를 표시합니다.";
     selectView("2d");
   }
+  node("expand").addEventListener("click", async () => {
+    const main = document.querySelector("main");
+    const expanded = main.classList.toggle("expanded");
+    node("expand").textContent = expanded ? "⛶ 닫기" : "⛶ 확대";
+    try {
+      if (expanded) await main.requestFullscreen();
+      else if (document.fullscreenElement) await document.exitFullscreen();
+    } catch (_) { /* Embedded browser: retain large inline view. */ }
+    resize();
+  }, options);
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement) {
+      document.querySelector("main").classList.remove("expanded");
+      node("expand").textContent = "⛶ 확대";
+    }
+    resize();
+  }, options);
   node("show3d").addEventListener("click", () => { if (!fallback) selectView("3d"); }, options);
   node("show2d").addEventListener("click", () => selectView("2d"), options);
   window.addEventListener("message", event => {

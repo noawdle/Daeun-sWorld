@@ -108,9 +108,33 @@ class GazeboTelemetryProvider:
                     state["camera_stream_url"] = stream_url
             except ValueError:
                 pass
+        ext = payload.get('ext') or {}
+        state['px4_mode'] = ext.get('px4_mode')
+        state['landed'] = ext.get('landed')
+        state['backend_source'] = ext.get('source')
+        if payload.get('mavlink') == 'DISCONNECTED' or ext.get('connected') is False or ext.get('valid') is False:
+            raise BridgeError('DISCONNECTED', 'PX4 telemetry disconnected')
         state.update(timestamp=timestamp, frame=BRIDGE_FRAME, fresh=True)
         return state
 
 
 # 기존 import를 사용하는 도구와 호환합니다.
 DemoTelemetry = DemoTelemetryProvider
+
+
+class RealTelemetryProvider(GazeboTelemetryProvider):
+    """Explicit real backend only; never accepts a simulation/mock fallback."""
+    def __init__(self, client):
+        super().__init__(client)
+        self.source = 'Pixhawk REAL'
+
+    def _parse(self, payload):
+        if self.client.mock or (payload.get('ext') or {}).get('source') != 'real':
+            raise BridgeError('REAL_TELEMETRY_DISCONNECTED', 'REAL TELEMETRY DISCONNECTED')
+        return super()._parse(payload)
+
+    def read(self, elapsed=0):
+        state = super().read(elapsed)
+        if not state['fresh']:
+            state['connection'] = 'REAL TELEMETRY DISCONNECTED'
+        return state

@@ -27,6 +27,8 @@ setup(
             'commander = vertiport_sim.commander_node:main',
             'telemetry_bridge = vertiport_sim.telemetry_bridge:main',
             'http_bridge = vertiport_sim.http_bridge:main',
+            'perception_yolo = vertiport_sim.perception_yolo:main',
+            'jetson_camera = vertiport_sim.jetson_camera:main',
             'perception_stub = vertiport_sim.perception_stub:main',
             'scenario_manager = vertiport_sim.scenario_node:main',
             'mock_judge = vertiport_sim.mock_judge_node:main',

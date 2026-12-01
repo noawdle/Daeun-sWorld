@@ -61,6 +61,9 @@ class ScenarioNode(Node):
         self.scene = {}             # id → SceneObject (Gazebo 에 실제로 생성된 것)
         self.active_name = None
         self.ready = False
+        self.scene_valid = False
+        self.scene_fault = False
+        self.completed_request_id = None
         self.seq = None
         self.altitude = None
         self.jobs = queue.Queue()
@@ -109,6 +112,8 @@ class ScenarioNode(Node):
         if op not in ('apply', 'spawn', 'move', 'remove', 'clear'):
             self._status(False, f'unknown op "{op}"', op=op)
             return
+        self.scene_valid = False
+        self._publish_gt()
         self.jobs.put((op, cmd))
 
     def _tick_sequence(self):
@@ -165,7 +170,12 @@ class ScenarioNode(Node):
                     self._sync([], 'clear')
                     self.active_name = None
             except (ValueError, KeyError, TypeError) as e:
+                self.scene_valid = False
                 self._status(False, str(e), op=op)
+            finally:
+                if cmd and self.scene_valid:
+                    self.completed_request_id = cmd.get('_bridge_request_id')
+                self._publish_gt()
 
     def _startup(self):
         self.get_logger().info(f'waiting for Gazebo world "{self.world}" (UserCommands services)...')
@@ -177,10 +187,15 @@ class ScenarioNode(Node):
                 t0 = time.monotonic()
             time.sleep(2.0)
         # 이전 실행에서 남은 시나리오 객체 정리
+        cleanup_ok = True
         for name in self.gz.list_models():
             if name.startswith(GZ_PREFIX):
                 ok, _ = self.gz.remove(name)
+                cleanup_ok = cleanup_ok and ok
                 self.get_logger().info(f'cleanup leftover {name}: {ok}')
+        if not cleanup_ok:
+            self._status(False, 'Startup cleanup failed; restart after checking Gazebo objects')
+            return
         self.ready = True
         self.get_logger().info('Gazebo world ready')
         if self.initial:
@@ -195,14 +210,17 @@ class ScenarioNode(Node):
             self.active_name = name
 
     def _sync(self, target, label, extra=None) -> bool:
+        self.scene_valid = False
+        self._publish_gt()
         with self.lock:
             current = dict(self.scene)
         remove, spawn, move = diff_scene(current, target)
         errors = []
         for o in remove:
             ok, out = self.gz.remove(o.gz_name)
-            with self.lock:
-                self.scene.pop(o.id, None)   # 실패해도 장부에서는 제거 (다음 apply 에서 재시도 방지)
+            if ok:
+                with self.lock:
+                    self.scene.pop(o.id, None)
             if not ok:
                 errors.append(f'remove {o.id}: {out}')
         for o in spawn:
@@ -220,6 +238,10 @@ class ScenarioNode(Node):
             else:
                 errors.append(f'move {o.id}: {out}')
         ok = not errors
+        # A failed Gazebo service can have an ambiguous physical outcome.
+        # Latch HOLD until restart/cleanup rather than trusting a later empty diff.
+        self.scene_fault = self.scene_fault or not ok
+        self.scene_valid = ok and not self.scene_fault and self.jobs.empty()
         self._status(ok, label if ok else f'{label} - errors: {errors}', **(extra or {}))
         (self.get_logger().info if ok else self.get_logger().error)(
             f'[scenario] {label}: -{len(remove)} +{len(spawn)} ~{len(move)}' + ('' if ok else f' {errors}'))
@@ -231,7 +253,8 @@ class ScenarioNode(Node):
         with self.lock:
             objs = [o.to_gt() for o in self.scene.values()]
         gt = {'type': 'ground_truth', 't': round(time.time(), 3), 'frame': 'ENU', 'origin': 'pad',
-              'scenario': self.active_name, 'world_ready': self.ready, 'pad': self.pad,
+              'scenario': self.active_name, 'world_ready': self.ready,
+              'scene_valid': self.scene_valid, 'completed_request_id': self.completed_request_id, 'pad': self.pad,
               'objects': sorted(objs, key=lambda o: o['id'])}
         if self.seq is not None:
             gt['sequence'] = {'name': self.seq.name, 'step': self.seq.current_step()}

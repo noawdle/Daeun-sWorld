@@ -58,15 +58,17 @@ def main():
         'vertiport_commander': {'origin_offset_enu': origin},
         'vertiport_telemetry_bridge': {'origin_offset_enu': origin, 'source': 'sim'},
         'vertiport_scenario': {'origin_offset_enu': origin, 'dry_run': True},
+        'vertiport_http_bridge': {'http_port': 0, 'http_host': '127.0.0.1'},
         'vertiport_mock_judge': {'origin_offset_enu': origin, 'auto_mission': True},
     })
+    from vertiport_sim.http_bridge import HttpBridge
     from vertiport_sim.commander_node import CommanderNode
     from vertiport_sim.mock_judge_node import MockJudge
     from vertiport_sim.scenario_node import ScenarioNode
     from vertiport_sim.telemetry_bridge import TelemetryBridge
 
     px4 = FakePx4()
-    nodes = [CommanderNode(), TelemetryBridge(), ScenarioNode(), MockJudge()]
+    nodes = [CommanderNode(), TelemetryBridge(), ScenarioNode(), MockJudge(), HttpBridge()]
     rec = Recorder()
 
     # 시나리오 시퀀스 시작 (scenario worker 스레드가 startup 을 마칠 시간을 줌)
